@@ -38,3 +38,4 @@ out/
 
 .env
 pr.md
+application-local.yaml
