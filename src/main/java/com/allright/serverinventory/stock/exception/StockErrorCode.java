@@ -1,0 +1,25 @@
+package com.allright.serverinventory.stock.exception;
+
+import com.allright.serverinventory.global.exception.ErrorCode;
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+
+@Getter
+@RequiredArgsConstructor
+public enum StockErrorCode implements ErrorCode {
+    INSUFFICIENT_STOCK(
+            HttpStatus.CONFLICT, "INSUFFICIENT_STOCK", "가용 재고가 부족합니다."),
+    IDEMPOTENCY_KEY_REUSED(
+            HttpStatus.CONFLICT, "IDEMPOTENCY_KEY_REUSED", "같은 명령 ID로 다른 요청이 들어왔습니다."),
+    STOCK_COMMAND_NOT_COMMITTED(
+            HttpStatus.NOT_FOUND, "STOCK_COMMAND_NOT_COMMITTED", "아직 반영되지 않은 재고 명령입니다."),
+    WAREHOUSE_NOT_FOUND(
+            HttpStatus.NOT_FOUND, "WAREHOUSE_NOT_FOUND", "창고를 찾을 수 없습니다."),
+    INACTIVE_WAREHOUSE(
+            HttpStatus.BAD_REQUEST, "INACTIVE_WAREHOUSE", "비활성 창고입니다.");
+
+    private final HttpStatus status;
+    private final String code;
+    private final String message;
+}
