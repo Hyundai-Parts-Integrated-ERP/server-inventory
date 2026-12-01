@@ -1,8 +1,11 @@
 package com.allright.serverinventory.stock.controller;
 
+import com.allright.serverinventory.stock.dto.StockAvailabilityRequest;
+import com.allright.serverinventory.stock.dto.StockAvailabilityResponse;
 import com.allright.serverinventory.stock.dto.StockCommandRequest;
 import com.allright.serverinventory.stock.dto.StockCommandResponse;
 import com.allright.serverinventory.stock.service.StockCommandService;
+import com.allright.serverinventory.stock.service.StockQueryService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -16,6 +19,7 @@ import org.springframework.web.bind.annotation.*;
 public class InternalStockController {
 
     private final StockCommandService stockCommandService;
+    private final StockQueryService stockQueryService;
 
     @Operation(summary = "재고 증가 + INBOUND 이력")
     @PostMapping("/increase")
@@ -33,5 +37,11 @@ public class InternalStockController {
     @GetMapping("/commands/{commandId}")
     public StockCommandResponse getCommand(@PathVariable String commandId) {
         return stockCommandService.getCommand(commandId);
+    }
+
+    @Operation(summary = "지정 창고의 SKU별 가용 재고")
+    @PostMapping("/availability")
+    public StockAvailabilityResponse getAvailability(@Valid @RequestBody StockAvailabilityRequest request) {
+        return stockQueryService.getAvailability(request);
     }
 }
