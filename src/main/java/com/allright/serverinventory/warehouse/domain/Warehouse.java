@@ -1,0 +1,50 @@
+package com.allright.serverinventory.warehouse.domain;
+
+import jakarta.persistence.*;
+import lombok.*;
+
+@Entity
+@Table(name = "warehouses")
+@Getter
+@Builder
+@AllArgsConstructor
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
+public class Warehouse {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(nullable = false, unique = true, length = 30)
+    private String code;
+
+    @Column(nullable = false, length = 50)
+    private String name;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 10)
+    private WarehouseType type;
+
+    @Column(length = 30)
+    private String supplyWarehouseCode;
+
+    @Column(length = 200)
+    private String address;
+
+    @Column(nullable = false)
+    private boolean active = true;
+
+    @Version
+    private long version;
+
+    public static Warehouse of(String code, String name, WarehouseType type, String address, String supplyWarehouseCode, boolean active) {
+        return Warehouse.builder()
+                .code(code)
+                .name(name)
+                .type(type)
+                .address(address)
+                .supplyWarehouseCode(supplyWarehouseCode)
+                .active(active)
+                .build();
+    }
+}
