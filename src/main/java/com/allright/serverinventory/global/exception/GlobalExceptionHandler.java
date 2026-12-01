@@ -32,7 +32,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(BusinessException.class)
     public ResponseEntity<Object> handleBusinessException(BusinessException exception, WebRequest request) {
-        return respond(exception, exception.getErrorCode(), List.of(), request);
+        return respond(exception, exception.getErrorCode(), exception.getErrors(), request);
     }
 
     @ExceptionHandler(ConstraintViolationException.class)
