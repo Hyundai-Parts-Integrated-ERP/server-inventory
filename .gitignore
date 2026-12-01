@@ -39,3 +39,4 @@ out/
 .env
 pr.md
 application-local.yaml
+http/api-test.http
