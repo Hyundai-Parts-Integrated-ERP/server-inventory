@@ -185,6 +185,30 @@ class WarehouseCommandServiceTest {
     }
 
     @Test
+    @DisplayName("수정: 주소를 생략하면 기존 주소를 유지한다")
+    void update_omittedAddress_keepsAddress() {
+        when(warehouseRepository.findByCode("WH-BR-001")).thenReturn(Optional.of(branch));
+        stubSaveAndFlush();
+
+        WarehouseResponse result = service.update("WH-BR-001", WarehouseUpdateRequest.withoutAddress("새 이름", 3L));
+
+        assertThat(result.name()).isEqualTo("새 이름");
+        assertThat(result.address()).isEqualTo("서울 강남");
+    }
+
+    @Test
+    @DisplayName("수정: 주소를 null로 명시하면 주소를 비운다")
+    void update_explicitNullAddress_clearsAddress() {
+        when(warehouseRepository.findByCode("WH-BR-001")).thenReturn(Optional.of(branch));
+        stubSaveAndFlush();
+
+        WarehouseResponse result = service.update("WH-BR-001", new WarehouseUpdateRequest("새 이름", null, 3L));
+
+        assertThat(result.name()).isEqualTo("새 이름");
+        assertThat(result.address()).isNull();
+    }
+
+    @Test
     @DisplayName("수정: 없는 창고이면 WAREHOUSE_NOT_FOUND이다")
     void update_notFound() {
         when(warehouseRepository.findByCode("WH-XX-000")).thenReturn(Optional.empty());
