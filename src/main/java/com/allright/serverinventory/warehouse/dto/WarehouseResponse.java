@@ -9,7 +9,8 @@ public record WarehouseResponse(
         WarehouseType type,
         String address,
         String supplyWarehouseCode,
-        boolean active
+        boolean active,
+        long version
 ) {
 
     public static WarehouseResponse from(Warehouse warehouse) {
@@ -19,7 +20,8 @@ public record WarehouseResponse(
                 warehouse.getType(),
                 warehouse.getAddress(),
                 warehouse.getSupplyWarehouseCode(),
-                warehouse.isActive()
+                warehouse.isActive(),
+                warehouse.getVersion()
         );
     }
 }
