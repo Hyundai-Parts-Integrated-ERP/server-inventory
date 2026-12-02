@@ -1,12 +1,31 @@
 package com.allright.serverinventory.stock.dto;
 
 import com.allright.serverinventory.stock.domain.StockMovement;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.util.List;
 
-public record StockCommandResponse(List<Long> movementIds, List<StockView> stocks) {
+@Schema(description = "재고 반영 결과. 같은 commandId로 다시 요청해도 같은 내용이 반환됨")
+public record StockCommandResponse(
+        @Schema(description = "생성된 재고 이력 ID 목록. SKU·창고 코드 오름차순이며 stocks와 같은 순서",
+                example = "[9901, 9902]")
+        List<Long> movementIds,
 
-    public record StockView(String sku, String warehouseCode, int currentQuantity) {
+        @Schema(description = "라인별 반영 후 현재고. SKU·창고 코드 오름차순")
+        List<StockView> stocks
+) {
+
+    @Schema(description = "반영 후 재고")
+    public record StockView(
+            @Schema(description = "부품 SKU", example = "ENG-OIL-5W30-1L")
+            String sku,
+
+            @Schema(description = "창고 코드", example = "WH-HQ-001")
+            String warehouseCode,
+
+            @Schema(description = "반영 후 현재고", example = "225")
+            int currentQuantity
+    ) {
     }
 
     public static StockCommandResponse from(List<StockMovement> movements) {

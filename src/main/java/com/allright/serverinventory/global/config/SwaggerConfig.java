@@ -9,10 +9,10 @@ import org.springframework.context.annotation.Configuration;
 public class SwaggerConfig {
 
     @Bean
-    public OpenAPI notificationOpenApi() {
+    public OpenAPI inventoryOpenApi() {
         return new OpenAPI()
                 .info(new Info()
-                        .title("현대 파츠 ERP 알림 API")
+                        .title("현대 파츠 ERP 재고 API")
                         .version("v1"));
     }
 }
