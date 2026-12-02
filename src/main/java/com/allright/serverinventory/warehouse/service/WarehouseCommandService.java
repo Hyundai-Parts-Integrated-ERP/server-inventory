@@ -52,9 +52,11 @@ public class WarehouseCommandService {
 
     public WarehouseResponse update(String code, WarehouseUpdateRequest request) {
         Warehouse warehouse = findByCode(code);
-        checkVersion(warehouse, request.version());
+        checkVersion(warehouse, request.getVersion());
 
-        warehouse.updateInfo(request.name(), request.address());
+        // 주소가 생략되면 기존 값을 유지하고, null이 명시되면 비운다
+        String address = request.isAddressProvided() ? request.getAddress() : warehouse.getAddress();
+        warehouse.updateInfo(request.getName(), address);
         return WarehouseResponse.from(warehouseRepository.saveAndFlush(warehouse));
     }
 

@@ -110,6 +110,7 @@ public class WarehouseController {
     @Operation(summary = "창고 수정 (이름 / 주소)",
             description = """
                     이름과 주소만 수정합니다. code, type은 등록 후 변경할 수 없으며 요청에 보내도 무시됩니다.
+                    address를 생략하면 기존 주소가 유지되고, null을 명시하면 주소가 비워집니다.
                     조회 시점의 version을 함께 보내야 하며, 그 사이 다른 사용자가 수정했다면 409를 반환합니다.
                     성공하면 응답의 version이 1 증가하므로 이후 요청에는 응답의 version을 사용하세요.
                     """)
