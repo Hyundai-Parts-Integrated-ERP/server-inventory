@@ -93,8 +93,14 @@ public class WarehouseCommandService {
 
     // 마지막 활성 HQ 창고는 비활성화할 수 없음
     private void validateNotLastActiveHq(Warehouse warehouse) {
-        if (warehouse.getType() == WarehouseType.HQ
-                && warehouseRepository.countByTypeAndActiveTrue(WarehouseType.HQ) <= 1) {
+        if (warehouse.getType() != WarehouseType.HQ) {
+            return;
+        }
+        // HQ 행 전체를 잠가 HQ 비활성화 요청을 직렬화한다.
+        // @Version은 행 단위라 서로 다른 HQ를 동시에 끄는 경우를 막지 못하고,
+        // 잠금을 잡은 뒤에 개수를 세야 먼저 커밋한 요청의 결과가 반영된다.
+        warehouseRepository.findAllByTypeForUpdate(WarehouseType.HQ);
+        if (warehouseRepository.countByTypeAndActiveTrue(WarehouseType.HQ) <= 1) {
             throw new BusinessException(LAST_HQ_WAREHOUSE);
         }
     }
