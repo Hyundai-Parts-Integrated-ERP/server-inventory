@@ -47,4 +47,13 @@ public class Warehouse {
                 .active(active)
                 .build();
     }
+
+    public void updateInfo(String name, String address) {
+        this.name = name;
+        this.address = address;
+    }
+
+    public void changeActive(boolean active) {
+        this.active = active;
+    }
 }
