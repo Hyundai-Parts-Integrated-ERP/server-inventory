@@ -1,7 +1,10 @@
 package com.allright.serverinventory.stock.controller.docs;
 
 import com.allright.serverinventory.global.exception.ErrorResponse;
+import com.allright.serverinventory.global.response.PageResponse;
+import com.allright.serverinventory.stock.domain.StockStatus;
 import com.allright.serverinventory.stock.dto.StockResponse;
+import com.allright.serverinventory.stock.dto.StockSummaryResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -12,10 +15,102 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.MediaType;
 
+import java.util.List;
+
 @Tag(name = "Stock", description = "재고 조회")
 public interface StockControllerDocs {
 
     String JSON = MediaType.APPLICATION_JSON_VALUE;
+
+    @Operation(summary = "재고 목록",
+            description = """
+            재고(부품 x 창고) 목록을 조회함
+            - 본사(HQ)는 모든 창고, 지점(BRANCH)은 소속 코드와 일치하는 지점 창고만 조회 가능
+            - 소속 밖 창고를 `warehouseCodes`로 요청하면 에러가 아니라 결과에서 제외됨
+            - `keyword`는 SKU 부분 일치(대소문자 무시)임. 부품명 검색은 Item 서비스 연동 후 지원함
+            - `warehouseCodes`는 콤마로 여러 개를 보낼 수 있음
+            - `sort`는 `필드,asc|desc` 형식이며 필드는 `sku`, `currentQuantity`, `safetyStock`, `lastMovedAt`. 생략하면 `sku,asc`
+            - 값이 없는 `safetyStock`, `lastMovedAt`은 정렬 방향과 관계없이 뒤에 옴
+            - 범위를 벗어난 `page`는 빈 `content`를 반환함
+            """)
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "조회 성공"),
+
+            @ApiResponse(
+                    responseCode = "400",
+                    description = "- `VALIDATION_ERROR`: `page`, `size`, `sort`, `status` 값이 올바르지 않은 경우",
+                    content = @Content(
+                            mediaType = JSON,
+                            schema = @Schema(implementation = ErrorResponse.class),
+                            examples = @ExampleObject(name = "VALIDATION_ERROR", value = """
+                                    {
+                                        "code": "VALIDATION_ERROR",
+                                        "message": "입력값을 확인해 주세요.",
+                                        "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47",
+                                        "errors": [
+                                            { "field": "size", "reason": "1 이상 100 이하여야 합니다." }
+                                        ]
+                                    }
+                                    """))),
+
+            @ApiResponse(
+                    responseCode = "401",
+                    description = "- `UNAUTHENTICATED`: 소속 헤더가 없거나 빈 값인 경우",
+                    content = @Content(
+                            mediaType = JSON,
+                            schema = @Schema(implementation = ErrorResponse.class),
+                            examples = @ExampleObject(name = "UNAUTHENTICATED", value = """
+                                    {
+                                        "code": "UNAUTHENTICATED",
+                                        "message": "인증이 필요합니다.",
+                                        "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47"
+                                    }
+                                    """)))
+    })
+    PageResponse<StockResponse> getStocks(
+            @Parameter(description = "소속 유형(HQ, BRANCH). Gateway가 전달함", example = "HQ") String tenancyType,
+            @Parameter(description = "소속 코드. 본사는 HQ, 지점은 지점 창고 코드. Gateway가 전달함", example = "HQ") String tenancyCode,
+            @Parameter(description = "SKU 검색어", example = "OIL") String keyword,
+            @Parameter(description = "창고 코드 목록. 생략하면 조회 가능한 전체 창고", example = "WH-HQ-001") List<String> warehouseCodes,
+            @Parameter(description = "재고 상태", example = "LOW") StockStatus status,
+            @Parameter(description = "페이지 번호. 0부터 시작함", example = "0") int page,
+            @Parameter(description = "페이지 크기. 1~100", example = "20") int size,
+            @Parameter(description = "정렬. `필드,asc|desc` 형식", example = "currentQuantity,desc") String sort);
+
+    @Operation(summary = "재고 KPI",
+            description = """
+            재고 화면 상단에 표시하는 요약 수치를 조회함
+            - 본사(HQ)는 전체 창고, 지점(BRANCH)은 자기 지점 기준임
+            - `totalSku`, `lowStockCount`, `outOfStockCount`는 행 수가 아니라 고유 SKU 수임
+            - 해당 상태인 재고 행이 하나라도 있는 SKU를 셈. 한 SKU가 부족과 없음에 모두 포함될 수 있음
+            - `adjustmentCountLast7Days`는 최근 7일의 재고 조정 이력 건수임
+            """)
+    @ApiResponses({
+            @ApiResponse(
+                    responseCode = "200",
+                    description = "조회 성공",
+                    content = @Content(
+                            mediaType = JSON,
+                            schema = @Schema(implementation = StockSummaryResponse.class))),
+
+            @ApiResponse(
+                    responseCode = "401",
+                    description = "- `UNAUTHENTICATED`: 소속 헤더가 없거나 빈 값인 경우",
+                    content = @Content(
+                            mediaType = JSON,
+                            schema = @Schema(implementation = ErrorResponse.class),
+                            examples = @ExampleObject(name = "UNAUTHENTICATED", value = """
+                                    {
+                                        "code": "UNAUTHENTICATED",
+                                        "message": "인증이 필요합니다.",
+                                        "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47"
+                                    }
+                                    """)))
+    })
+    StockSummaryResponse getSummary(
+            @Parameter(description = "소속 유형(HQ, BRANCH). Gateway가 전달함", example = "HQ") String tenancyType,
+            @Parameter(description = "소속 코드. 본사는 HQ, 지점은 지점 창고 코드. Gateway가 전달함", example = "HQ") String tenancyCode,
+            @Parameter(description = "창고 코드 목록. 생략하면 조회 가능한 전체 창고", example = "WH-HQ-001") List<String> warehouseCodes);
 
     @Operation(summary = "단건 재고 조회",
             description = """
