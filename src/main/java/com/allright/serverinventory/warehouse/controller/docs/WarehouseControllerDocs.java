@@ -94,6 +94,7 @@ public interface WarehouseControllerDocs {
             - `code`는 영문, 숫자, 하이픈만 가능하며 중복 불가
             - `type`이 BRANCH이면 `supplyWarehouseCode`(존재하는 HQ 창고)가 필수임
             - `type`이 HQ이면 `supplyWarehouseCode`는 null이어야 함
+            - ADMIN, HQ_MANAGER만 가능함
             """)
     @ApiResponses({
             @ApiResponse(
@@ -102,6 +103,34 @@ public interface WarehouseControllerDocs {
                     content = @Content(
                             mediaType = JSON,
                             schema = @Schema(implementation = WarehouseResponse.class))),
+
+            @ApiResponse(
+                    responseCode = "401",
+                    description = "- `UNAUTHENTICATED`: `X-User-Role` 헤더가 없거나 빈 값인 경우",
+                    content = @Content(
+                            mediaType = JSON,
+                            schema = @Schema(implementation = ErrorResponse.class),
+                            examples = @ExampleObject(name = "UNAUTHENTICATED", value = """
+                                    {
+                                        "code": "UNAUTHENTICATED",
+                                        "message": "인증이 필요합니다.",
+                                        "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47"
+                                    }
+                                    """))),
+
+            @ApiResponse(
+                    responseCode = "403",
+                    description = "- `FORBIDDEN`: ADMIN, HQ_MANAGER가 아닌 경우",
+                    content = @Content(
+                            mediaType = JSON,
+                            schema = @Schema(implementation = ErrorResponse.class),
+                            examples = @ExampleObject(name = "FORBIDDEN", value = """
+                                    {
+                                        "code": "FORBIDDEN",
+                                        "message": "접근 권한이 없습니다.",
+                                        "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47"
+                                    }
+                                    """))),
 
             @ApiResponse(
                     responseCode = "400",
@@ -149,7 +178,9 @@ public interface WarehouseControllerDocs {
                                     }
                                     """)))
     })
-    WarehouseResponse createWarehouse(WarehouseCreateRequest request);
+    WarehouseResponse createWarehouse(
+            @Parameter(description = "사용자 역할. Gateway가 전달함", example = "HQ_MANAGER") String role,
+            WarehouseCreateRequest request);
 
     @Operation(summary = "창고 수정",
             description = """
@@ -158,6 +189,7 @@ public interface WarehouseControllerDocs {
             - `address`를 생략하면 기존 주소를 유지하고, null을 명시하면 주소를 비움
             - 조회 시점의 `version`을 보내야 하며, 그 사이 다른 사용자가 수정했다면 409를 반환함
             - 값이 바뀌면 `version`이 1 증가하므로 다음 요청에는 응답의 `version`을 써야 함
+            - ADMIN, HQ_MANAGER만 가능함
             """)
     @ApiResponses({
             @ApiResponse(
@@ -166,6 +198,34 @@ public interface WarehouseControllerDocs {
                     content = @Content(
                             mediaType = JSON,
                             schema = @Schema(implementation = WarehouseResponse.class))),
+
+            @ApiResponse(
+                    responseCode = "401",
+                    description = "- `UNAUTHENTICATED`: `X-User-Role` 헤더가 없거나 빈 값인 경우",
+                    content = @Content(
+                            mediaType = JSON,
+                            schema = @Schema(implementation = ErrorResponse.class),
+                            examples = @ExampleObject(name = "UNAUTHENTICATED", value = """
+                                    {
+                                        "code": "UNAUTHENTICATED",
+                                        "message": "인증이 필요합니다.",
+                                        "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47"
+                                    }
+                                    """))),
+
+            @ApiResponse(
+                    responseCode = "403",
+                    description = "- `FORBIDDEN`: ADMIN, HQ_MANAGER가 아닌 경우",
+                    content = @Content(
+                            mediaType = JSON,
+                            schema = @Schema(implementation = ErrorResponse.class),
+                            examples = @ExampleObject(name = "FORBIDDEN", value = """
+                                    {
+                                        "code": "FORBIDDEN",
+                                        "message": "접근 권한이 없습니다.",
+                                        "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47"
+                                    }
+                                    """))),
 
             @ApiResponse(
                     responseCode = "400",
@@ -213,6 +273,7 @@ public interface WarehouseControllerDocs {
                                     """)))
     })
     WarehouseResponse updateWarehouse(
+            @Parameter(description = "사용자 역할. Gateway가 전달함", example = "HQ_MANAGER") String role,
             @Parameter(description = "수정할 창고 코드", example = "WH-BR-001") String code,
             WarehouseUpdateRequest request);
 
@@ -222,6 +283,7 @@ public interface WarehouseControllerDocs {
             - 비활성 창고의 재고와 이력은 유지되며, 신규 입출고 대상에서만 제외됨
             - 마지막 활성 HQ 창고는 비활성화 불가
             - 이미 요청한 상태와 같으면 변경 없이 현재 상태를 반환하며 `version`도 증가하지 않음
+            - ADMIN, HQ_MANAGER만 가능함
             """)
     @ApiResponses({
             @ApiResponse(
@@ -230,6 +292,34 @@ public interface WarehouseControllerDocs {
                     content = @Content(
                             mediaType = JSON,
                             schema = @Schema(implementation = WarehouseResponse.class))),
+
+            @ApiResponse(
+                    responseCode = "401",
+                    description = "- `UNAUTHENTICATED`: `X-User-Role` 헤더가 없거나 빈 값인 경우",
+                    content = @Content(
+                            mediaType = JSON,
+                            schema = @Schema(implementation = ErrorResponse.class),
+                            examples = @ExampleObject(name = "UNAUTHENTICATED", value = """
+                                    {
+                                        "code": "UNAUTHENTICATED",
+                                        "message": "인증이 필요합니다.",
+                                        "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47"
+                                    }
+                                    """))),
+
+            @ApiResponse(
+                    responseCode = "403",
+                    description = "- `FORBIDDEN`: ADMIN, HQ_MANAGER가 아닌 경우",
+                    content = @Content(
+                            mediaType = JSON,
+                            schema = @Schema(implementation = ErrorResponse.class),
+                            examples = @ExampleObject(name = "FORBIDDEN", value = """
+                                    {
+                                        "code": "FORBIDDEN",
+                                        "message": "접근 권한이 없습니다.",
+                                        "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47"
+                                    }
+                                    """))),
 
             @ApiResponse(
                     responseCode = "400",
@@ -289,6 +379,7 @@ public interface WarehouseControllerDocs {
                             }))
     })
     WarehouseResponse changeActive(
+            @Parameter(description = "사용자 역할. Gateway가 전달함", example = "HQ_MANAGER") String role,
             @Parameter(description = "대상 창고 코드", example = "WH-BR-001") String code,
             WarehouseActiveRequest request);
 }
