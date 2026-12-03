@@ -5,13 +5,13 @@ import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.util.List;
 
-@Schema(description = "재고 반영 결과. 같은 commandId로 다시 요청해도 같은 내용이 반환됨")
+@Schema(description = "재고 반영 결과. 같은 `commandId`로 다시 요청해도 같은 내용이 반환됨")
 public record StockCommandResponse(
-        @Schema(description = "생성된 재고 이력 ID 목록. SKU·창고 코드 오름차순이며 stocks와 같은 순서",
+        @Schema(description = "생성된 재고 이력 ID 목록. SKU, 창고 코드 오름차순이며 `stocks`와 같은 순서임",
                 example = "[9901, 9902]")
         List<Long> movementIds,
 
-        @Schema(description = "라인별 반영 후 현재고. SKU·창고 코드 오름차순")
+        @Schema(description = "라인별 반영 후 현재고. SKU, 창고 코드 오름차순임")
         List<StockView> stocks
 ) {
 

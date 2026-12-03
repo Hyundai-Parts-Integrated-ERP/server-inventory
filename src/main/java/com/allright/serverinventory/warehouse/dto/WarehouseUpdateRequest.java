@@ -15,7 +15,7 @@ import lombok.Setter;
 @Getter
 @Setter
 @NoArgsConstructor
-@Schema(description = "창고 수정 요청. 이름과 주소만 수정할 수 있고 code, type은 변경되지 않음")
+@Schema(description = "창고 수정 요청. 이름과 주소만 수정 가능하며 `code`, `type`은 변경되지 않음")
 public class WarehouseUpdateRequest {
 
     @Schema(description = "창고 이름", example = "서울 강남 본점", maxLength = 50,
@@ -35,7 +35,7 @@ public class WarehouseUpdateRequest {
     @Setter(AccessLevel.NONE)
     private boolean addressProvided;
 
-    @Schema(description = "조회 시점의 version. 서버의 현재 값과 다르면 409. 응답으로 받은 version을 그대로 전달",
+    @Schema(description = "조회 시점의 `version`. 서버의 현재 값과 다르면 409를 반환함. 응답으로 받은 값을 그대로 전달해야 함",
             example = "0", requiredMode = Schema.RequiredMode.REQUIRED)
     @NotNull
     private Long version;

@@ -9,7 +9,7 @@ import jakarta.validation.constraints.Size;
 
 @Schema(description = "창고 등록 요청")
 public record WarehouseCreateRequest(
-        @Schema(description = "창고 코드. 영문, 숫자, 하이픈만 가능하고 중복 불가. 등록 후 변경할 수 없음",
+        @Schema(description = "창고 코드. 영문, 숫자, 하이픈만 가능하고 중복 불가. 등록 후 변경 불가",
                 example = "WH-BR-099", maxLength = 30, requiredMode = Schema.RequiredMode.REQUIRED)
         @NotBlank
         @Size(max = 30)
@@ -22,7 +22,7 @@ public record WarehouseCreateRequest(
         @Size(max = 50)
         String name,
 
-        @Schema(description = "창고 유형. HQ는 본사 창고, BRANCH는 지점. 등록 후 변경할 수 없음",
+        @Schema(description = "창고 유형. HQ는 본사 창고, BRANCH는 지점. 등록 후 변경 불가",
                 example = "BRANCH", requiredMode = Schema.RequiredMode.REQUIRED)
         @NotNull
         WarehouseType type,
@@ -32,7 +32,7 @@ public record WarehouseCreateRequest(
         @Size(max = 200)
         String address,
 
-        @Schema(description = "담당 본사 창고 코드. type이 BRANCH이면 필수(존재하는 HQ 창고), HQ이면 null이어야 함",
+        @Schema(description = "담당 본사 창고 코드. `type`이 BRANCH이면 필수(존재하는 HQ 창고), HQ이면 null이어야 함",
                 example = "WH-HQ-001", maxLength = 30, nullable = true,
                 requiredMode = Schema.RequiredMode.NOT_REQUIRED)
         @Size(max = 30)
