@@ -1,10 +1,16 @@
 package com.allright.serverinventory.stock.repository;
 
+import com.allright.serverinventory.stock.domain.MovementType;
 import com.allright.serverinventory.stock.domain.StockMovement;
 import org.springframework.data.jpa.repository.JpaRepository;
 
+import java.time.OffsetDateTime;
+import java.util.Collection;
 import java.util.List;
 
 public interface StockMovementRepository extends JpaRepository<StockMovement, Long> {
     List<StockMovement> findByCommandIdOrderByIdAsc(String commandId);
+
+    long countByTypeAndWarehouseCodeInAndOccurredAtGreaterThanEqual(
+            MovementType type, Collection<String> warehouseCodes, OffsetDateTime since);
 }
