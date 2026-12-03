@@ -29,4 +29,8 @@ public interface StockRepository extends JpaRepository<Stock, Long> {
                        @Param("warehouseCode") String warehouseCode);
 
     List<Stock> findByWarehouseCodeAndSkuIn(String warehouseCode, Collection<String> skus);
+
+    Optional<Stock> findBySkuAndWarehouseCode(String sku, String warehouseCode);
+
+    List<Stock> findByWarehouseCodeIn(Collection<String> warehouseCodes);
 }

@@ -17,7 +17,9 @@ public enum StockErrorCode implements ErrorCode {
     WAREHOUSE_NOT_FOUND(
             HttpStatus.NOT_FOUND, "WAREHOUSE_NOT_FOUND", "창고를 찾을 수 없습니다."),
     INACTIVE_WAREHOUSE(
-            HttpStatus.BAD_REQUEST, "INACTIVE_WAREHOUSE", "비활성 창고입니다.");
+            HttpStatus.BAD_REQUEST, "INACTIVE_WAREHOUSE", "비활성 창고입니다."),
+    ITEM_NOT_FOUND(
+            HttpStatus.NOT_FOUND, "ITEM_NOT_FOUND", "부품을 찾을 수 없습니다.");
 
     private final HttpStatus status;
     private final String code;
