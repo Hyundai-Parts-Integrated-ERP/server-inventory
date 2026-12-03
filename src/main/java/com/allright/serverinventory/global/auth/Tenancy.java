@@ -16,6 +16,10 @@ public record Tenancy(String type, String code) {
         return new Tenancy(type, code);
     }
 
+    public boolean isBranch() {
+        return BRANCH.equals(type);
+    }
+
     // 본사는 모든 창고, 지점은 자기 지점 창고만 접근할 수 있음
     public boolean canAccess(String warehouseCode) {
         if (HQ.equals(type)) {

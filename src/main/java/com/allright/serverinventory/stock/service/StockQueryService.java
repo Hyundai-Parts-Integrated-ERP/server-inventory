@@ -10,6 +10,7 @@ import com.allright.serverinventory.stock.dto.StockAvailabilityResponse;
 import com.allright.serverinventory.stock.dto.StockResponse;
 import com.allright.serverinventory.stock.repository.StockRepository;
 import com.allright.serverinventory.warehouse.domain.Warehouse;
+import com.allright.serverinventory.warehouse.domain.WarehouseType;
 import com.allright.serverinventory.warehouse.repository.WarehouseRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -69,6 +70,10 @@ public class StockQueryService {
         }
         // 비활성 창고도 기존 재고는 조회할 수 있음
         Warehouse warehouse = findWarehouse(warehouseCode);
+        // 지점의 소속 코드가 본사 창고로 잘못 저장돼 있어도 본사 재고는 보이지 않게 함
+        if (tenancy.isBranch() && warehouse.getType() != WarehouseType.BRANCH) {
+            throw new BusinessException(WAREHOUSE_NOT_FOUND);
+        }
         ItemInfo item = itemClient.lookup(List.of(sku)).get(sku);
 
         Stock stock = stockRepository.findBySkuAndWarehouseCode(sku, warehouseCode)

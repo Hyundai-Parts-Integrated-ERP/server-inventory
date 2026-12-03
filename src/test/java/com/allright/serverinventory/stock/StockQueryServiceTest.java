@@ -254,11 +254,29 @@ class StockQueryServiceTest {
     @Test
     @DisplayName("단건: 지점 사용자는 자기 지점 창고를 조회할 수 있다")
     void getStock_ownBranch() {
-        givenActiveWarehouse();
+        String branch = "WH-BR-001";
+        when(warehouseRepository.findByCode(branch)).thenReturn(Optional.of(
+                Warehouse.of(branch, "서울 강남지점", WarehouseType.BRANCH, "서울", WH, true)));
         givenItem(50);
-        givenStock(Stock.of(SKU, WH, 100, 0, null));
+        when(stockRepository.findBySkuAndWarehouseCode(SKU, branch))
+                .thenReturn(Optional.of(Stock.of(SKU, branch, 100, 0, null)));
 
-        assertThat(service.getStock(SKU, WH, Tenancy.of("BRANCH", WH)).currentQuantity()).isEqualTo(100);
+        StockResponse response = service.getStock(SKU, branch, Tenancy.of("BRANCH", branch));
+
+        assertThat(response.warehouseCode()).isEqualTo(branch);
+        assertThat(response.currentQuantity()).isEqualTo(100);
+    }
+
+    @Test
+    @DisplayName("단건: 지점 사용자는 소속 코드가 일치해도 본사 창고면 WAREHOUSE_NOT_FOUND이다")
+    void getStock_branchWithHqWarehouseCode() {
+        givenActiveWarehouse();
+
+        assertThatThrownBy(() -> service.getStock(SKU, WH, Tenancy.of("BRANCH", WH)))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(StockErrorCode.WAREHOUSE_NOT_FOUND));
+
+        verifyNoInteractions(stockRepository, itemClient);
     }
 
     @Test
