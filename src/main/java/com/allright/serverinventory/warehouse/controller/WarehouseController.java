@@ -1,5 +1,7 @@
 package com.allright.serverinventory.warehouse.controller;
 
+import com.allright.serverinventory.global.auth.AuthHeaders;
+import com.allright.serverinventory.global.auth.RoleGuard;
 import com.allright.serverinventory.warehouse.controller.docs.WarehouseControllerDocs;
 import com.allright.serverinventory.warehouse.domain.WarehouseType;
 import com.allright.serverinventory.warehouse.dto.WarehouseActiveRequest;
@@ -37,29 +39,33 @@ public class WarehouseController implements WarehouseControllerDocs {
         return warehouseQueryService.getWarehouse(code);
     }
 
-    // TODO: ADMIN, HQ_MANAGER 권한 검사 (공통 헤더 확정 후)
     @Override
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public WarehouseResponse createWarehouse(@Valid @RequestBody WarehouseCreateRequest request) {
+    public WarehouseResponse createWarehouse(
+            @RequestHeader(value = AuthHeaders.ROLE, required = false) String role,
+            @Valid @RequestBody WarehouseCreateRequest request) {
+        RoleGuard.requireWarehouseManager(role);
         return warehouseCommandService.create(request);
     }
 
-    // TODO: ADMIN, HQ_MANAGER 권한 검사 (공통 헤더 확정 후)
     @Override
     @PatchMapping("/{code}")
     public WarehouseResponse updateWarehouse(
+            @RequestHeader(value = AuthHeaders.ROLE, required = false) String role,
             @PathVariable String code,
             @Valid @RequestBody WarehouseUpdateRequest request) {
+        RoleGuard.requireWarehouseManager(role);
         return warehouseCommandService.update(code, request);
     }
 
-    // TODO: ADMIN, HQ_MANAGER 권한 검사 (공통 헤더 확정 후)
     @Override
     @PatchMapping("/{code}/active")
     public WarehouseResponse changeActive(
+            @RequestHeader(value = AuthHeaders.ROLE, required = false) String role,
             @PathVariable String code,
             @Valid @RequestBody WarehouseActiveRequest request) {
+        RoleGuard.requireWarehouseManager(role);
         return warehouseCommandService.changeActive(code, request);
     }
 }
