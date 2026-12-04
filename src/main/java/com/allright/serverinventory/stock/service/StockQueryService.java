@@ -141,6 +141,34 @@ public class StockQueryService {
                 adjustments);
     }
 
+    public StockItemDetailResponse getItemDetail(String sku, String warehouseCode, Tenancy tenancy) {
+        ItemInfo item = itemClient.lookup(List.of(sku)).get(sku);
+        if (item == null) {
+            throw new BusinessException(ITEM_NOT_FOUND);
+        }
+
+        // warehouseCode를 보내면 그 창고만. 소속 밖 창고면 빈 결과 반환
+        List<String> requested = (warehouseCode == null || warehouseCode.isBlank()) ? null : List.of(warehouseCode);
+        Map<String, Warehouse> warehouses = visibleWarehouses(requested, tenancy);
+        if (warehouses.isEmpty()) {
+            return StockItemDetailResponse.of(item, List.of(), List.of());
+        }
+
+        List<StockItemDetailResponse.WarehouseStock> stocks = stockRepository
+                .findBySkuAndWarehouseCodeInOrderByWarehouseCodeAsc(sku, warehouses.keySet()).stream()
+                .map(stock -> StockItemDetailResponse.WarehouseStock.of(
+                        stock, warehouses.get(stock.getWarehouseCode()), effectiveSafetyStock(stock, item)))
+                .toList();
+
+        // 이동 이력도 볼 수 있는 창고의 것만 조회
+        List<StockItemDetailResponse.RecentMovement> movements = movementRepository
+                .findTop5BySkuAndWarehouseCodeInOrderByOccurredAtDescIdDesc(sku, warehouses.keySet()).stream()
+                .map(StockItemDetailResponse.RecentMovement::from)
+                .toList();
+
+        return StockItemDetailResponse.of(item, stocks, movements);
+    }
+
     // keyword는 SKU 부분 일치 (대소문자 무시). 부품명 검색은 Item 서비스 연동 후 적용
     private List<StockResponse> findStocks(Map<String, Warehouse> warehouses, String keyword) {
         if (warehouses.isEmpty()) {

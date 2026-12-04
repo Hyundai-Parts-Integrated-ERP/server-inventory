@@ -6,10 +6,7 @@ import com.allright.serverinventory.global.response.PageQuery;
 import com.allright.serverinventory.global.response.PageResponse;
 import com.allright.serverinventory.stock.controller.docs.StockControllerDocs;
 import com.allright.serverinventory.stock.domain.StockStatus;
-import com.allright.serverinventory.stock.dto.StockResponse;
-import com.allright.serverinventory.stock.dto.StockSearchCondition;
-import com.allright.serverinventory.stock.dto.StockSort;
-import com.allright.serverinventory.stock.dto.StockSummaryResponse;
+import com.allright.serverinventory.stock.dto.*;
 import com.allright.serverinventory.stock.service.StockQueryService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
@@ -49,6 +46,16 @@ public class StockController implements StockControllerDocs {
             @RequestHeader(value = AuthHeaders.TENANCY_CODE, required = false) String tenancyCode,
             @RequestParam(required = false) List<String> warehouseCodes) {
         return stockQueryService.getSummary(warehouseCodes, Tenancy.of(tenancyType, tenancyCode));
+    }
+
+    @Override
+    @GetMapping("/items/{sku}")
+    public StockItemDetailResponse getItemDetail(
+            @RequestHeader(value = AuthHeaders.TENANCY_TYPE, required = false) String tenancyType,
+            @RequestHeader(value = AuthHeaders.TENANCY_CODE, required = false) String tenancyCode,
+            @PathVariable String sku,
+            @RequestParam(required = false) String warehouseCode) {
+        return stockQueryService.getItemDetail(sku, warehouseCode, Tenancy.of(tenancyType, tenancyCode));
     }
 
     @Override

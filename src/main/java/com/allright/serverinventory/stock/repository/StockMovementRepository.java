@@ -13,4 +13,7 @@ public interface StockMovementRepository extends JpaRepository<StockMovement, Lo
 
     long countByTypeAndWarehouseCodeInAndOccurredAtGreaterThanEqual(
             MovementType type, Collection<String> warehouseCodes, OffsetDateTime since);
+
+    List<StockMovement> findTop5BySkuAndWarehouseCodeInOrderByOccurredAtDescIdDesc(
+            String sku, Collection<String> warehouseCodes);
 }
