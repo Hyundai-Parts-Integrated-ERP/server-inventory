@@ -17,6 +17,7 @@ import com.allright.serverinventory.warehouse.domain.WarehouseType;
 import com.allright.serverinventory.warehouse.repository.WarehouseRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
@@ -141,6 +142,8 @@ public class StockQueryService {
                 adjustments);
     }
 
+    // 재고와 최근 이동을 같은 시점에서 읽는다 (READ COMMITTED는 조회마다 시점이 달라짐)
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public StockItemDetailResponse getItemDetail(String sku, String warehouseCode, Tenancy tenancy) {
         ItemInfo item = itemClient.lookup(List.of(sku)).get(sku);
         if (item == null) {
