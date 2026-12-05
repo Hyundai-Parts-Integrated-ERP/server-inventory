@@ -148,4 +148,15 @@ class StockControllerTest {
 
         verifyNoInteractions(stockQueryService);
     }
+
+    @Test
+    @DisplayName("경로: SKU가 대문자 ITEMS여도 단건 조회로 처리한다 (items 경로는 소문자만 해당)")
+    void upperCaseItemsSku_isSingleStock() throws Exception {
+        mockMvc.perform(get(LIST + "/ITEMS/WH-HQ-001")
+                        .header(AuthHeaders.TENANCY_TYPE, "HQ")
+                        .header(AuthHeaders.TENANCY_CODE, "HQ"))
+                .andExpect(status().isOk());
+
+        verify(stockQueryService).getStock("ITEMS", "WH-HQ-001", HQ);
+    }
 }
