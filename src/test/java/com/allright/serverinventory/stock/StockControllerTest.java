@@ -129,4 +129,34 @@ class StockControllerTest {
 
         verify(stockQueryService).getSummary(List.of("WH-HQ-001"), HQ);
     }
+
+    @Test
+    @DisplayName("부품 상세: items 경로는 단건 조회가 아니라 부품 상세로 처리한다")
+    void itemDetail_route() throws Exception {
+        mockMvc.perform(get(LIST + "/items/ENG-OIL-5W30-1L?warehouseCode=WH-HQ-001")
+                        .header(AuthHeaders.TENANCY_TYPE, "HQ")
+                        .header(AuthHeaders.TENANCY_CODE, "HQ"))
+                .andExpect(status().isOk());
+
+        verify(stockQueryService).getItemDetail("ENG-OIL-5W30-1L", "WH-HQ-001", HQ);
+    }
+
+    @Test
+    @DisplayName("부품 상세: 소속 헤더가 없으면 401이고 서비스를 호출하지 않는다")
+    void itemDetail_withoutTenancy() throws Exception {
+        mockMvc.perform(get(LIST + "/items/ENG-OIL-5W30-1L")).andExpect(status().isUnauthorized());
+
+        verifyNoInteractions(stockQueryService);
+    }
+
+    @Test
+    @DisplayName("경로: SKU가 대문자 ITEMS여도 단건 조회로 처리한다 (items 경로는 소문자만 해당)")
+    void upperCaseItemsSku_isSingleStock() throws Exception {
+        mockMvc.perform(get(LIST + "/ITEMS/WH-HQ-001")
+                        .header(AuthHeaders.TENANCY_TYPE, "HQ")
+                        .header(AuthHeaders.TENANCY_CODE, "HQ"))
+                .andExpect(status().isOk());
+
+        verify(stockQueryService).getStock("ITEMS", "WH-HQ-001", HQ);
+    }
 }
