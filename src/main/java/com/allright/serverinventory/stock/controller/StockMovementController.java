@@ -7,14 +7,20 @@ import com.allright.serverinventory.global.response.PageQuery;
 import com.allright.serverinventory.global.response.PageResponse;
 import com.allright.serverinventory.stock.controller.docs.StockMovementControllerDocs;
 import com.allright.serverinventory.stock.domain.MovementType;
+import com.allright.serverinventory.stock.dto.StockMovementExportFile;
 import com.allright.serverinventory.stock.dto.StockMovementResponse;
 import com.allright.serverinventory.stock.dto.StockMovementSearchCondition;
 import com.allright.serverinventory.stock.dto.StockMovementSort;
 import com.allright.serverinventory.stock.service.StockMovementQueryService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -78,5 +84,30 @@ public class StockMovementController implements StockMovementControllerDocs {
                 employeeNumber,
                 PageQuery.of(page, size),
                 tenancy);
+    }
+
+    @Override
+    @GetMapping("/export")
+    public ResponseEntity<byte[]> exportMovements(
+            @RequestHeader(value = AuthHeaders.TENANCY_TYPE, required = false) String tenancyType,
+            @RequestHeader(value = AuthHeaders.TENANCY_CODE, required = false) String tenancyCode,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String sku,
+            @RequestParam(required = false) List<String> warehouseCodes,
+            @RequestParam(required = false) List<MovementType> types,
+            @RequestParam(required = false) String sourceNo,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @RequestParam(required = false) String sort) {
+        Tenancy tenancy = Tenancy.of(tenancyType, tenancyCode);
+        StockMovementExportFile file = stockMovementQueryService.exportMovements(
+                new StockMovementSearchCondition(keyword, sku, warehouseCodes, types, sourceNo, from, to),
+                StockMovementSort.parse(sort),
+                tenancy);
+        return ResponseEntity.ok()
+                .contentType(new MediaType("text", "csv", StandardCharsets.UTF_8))
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        ContentDisposition.attachment().filename(file.filename()).build().toString())
+                .body(file.content());
     }
 }

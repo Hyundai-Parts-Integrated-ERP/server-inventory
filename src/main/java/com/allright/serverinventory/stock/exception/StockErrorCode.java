@@ -21,7 +21,9 @@ public enum StockErrorCode implements ErrorCode {
     ITEM_NOT_FOUND(
             HttpStatus.NOT_FOUND, "ITEM_NOT_FOUND", "부품을 찾을 수 없습니다."),
     MOVEMENT_NOT_FOUND(
-            HttpStatus.NOT_FOUND, "MOVEMENT_NOT_FOUND", "재고 이동 이력을 찾을 수 없습니다.");
+            HttpStatus.NOT_FOUND, "MOVEMENT_NOT_FOUND", "재고 이동 이력을 찾을 수 없습니다."),
+    EXPORT_TOO_LARGE(
+            HttpStatus.BAD_REQUEST, "EXPORT_TOO_LARGE", "내보낼 이력이 10,000건을 초과합니다. 조회 조건을 좁혀 주세요.");
 
     private final HttpStatus status;
     private final String code;

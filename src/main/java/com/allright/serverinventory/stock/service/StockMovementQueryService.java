@@ -8,8 +8,8 @@ import com.allright.serverinventory.global.response.PageQuery;
 import com.allright.serverinventory.global.response.PageResponse;
 import com.allright.serverinventory.item.client.ItemClient;
 import com.allright.serverinventory.item.client.ItemInfo;
-import com.allright.serverinventory.stock.domain.Stock;
 import com.allright.serverinventory.stock.domain.StockMovement;
+import com.allright.serverinventory.stock.dto.StockMovementExportFile;
 import com.allright.serverinventory.stock.dto.StockMovementResponse;
 import com.allright.serverinventory.stock.dto.StockMovementSearchCondition;
 import com.allright.serverinventory.stock.dto.StockMovementSort;
@@ -26,9 +26,11 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
@@ -42,6 +44,8 @@ public class StockMovementQueryService {
 
     private static final int DEFAULT_PERIOD_DAYS = 30;
     private static final int MAX_PERIOD_DAYS = 365;
+    private static final int MAX_EXPORT_ROWS = 10_000;
+    private static final String BOM = "\uFEFF";
 
     private final StockMovementRepository movementRepository;
     private final WarehouseRepository warehouseRepository;
@@ -52,18 +56,15 @@ public class StockMovementQueryService {
                                                             Sort sort,
                                                             PageQuery pageQuery,
                                                             Tenancy tenancy) {
-        LocalDate to = condition.to() != null ? condition.to() : LocalDate.now(clock);
-        LocalDate from = condition.from() != null ? condition.from() : to.minusDays(DEFAULT_PERIOD_DAYS);
-        validatePeriod(from, to);
+        Period period = resolvePeriod(condition);
 
         Map<String, Warehouse> warehouses = visibleWarehouses(condition.warehouseCodes(), tenancy);
         if (warehouses.isEmpty()) {
             return PageResponse.of(List.of(), pageQuery.page(), pageQuery.size());
         }
 
-        // 종료일 하루를 모두 포함하도록 다음 날 0시 전까지 조회
         Specification<StockMovement> spec = StockMovementSpecs.matches(
-                condition, warehouses.keySet(), startOfDay(from), startOfDay(to.plusDays(1)));
+                condition, warehouses.keySet(), period.start(), period.end());
         Page<StockMovement> movements = movementRepository.findAll(
                 spec, PageRequest.of(pageQuery.page(), pageQuery.size(), sort));
 
@@ -73,6 +74,55 @@ public class StockMovementQueryService {
 
         return PageResponse.from(movements.map(movement -> StockMovementResponse.of(
                 movement, warehouses.get(movement.getWarehouseCode()), items.get(movement.getSku()))));
+    }
+
+    // 목록과 같은 조건으로 조회해 CSV로 만듦. 10,000건을 넘으면 거절
+    public StockMovementExportFile exportMovements(StockMovementSearchCondition condition,
+                                                   Sort sort,
+                                                   Tenancy tenancy) {
+        Period period = resolvePeriod(condition);
+
+        Map<String, Warehouse> warehouses = visibleWarehouses(condition.warehouseCodes(), tenancy);
+        List<StockMovementResponse> rows = warehouses.isEmpty()
+                ? List.of()
+                : findForExport(condition, period, sort, warehouses);
+
+        String filename = "stock-movements-" + LocalDate.now(clock).format(DateTimeFormatter.BASIC_ISO_DATE) + ".csv";
+        String csv = BOM + StockMovementCsvWriter.write(rows, clock.getZone());
+        return new StockMovementExportFile(filename, csv.getBytes(StandardCharsets.UTF_8));
+    }
+
+    // 한도보다 1건 더 조회해 초과 여부를 판단 (개수를 따로 세지 않음)
+    private List<StockMovementResponse> findForExport(StockMovementSearchCondition condition,
+                                                      Period period,
+                                                      Sort sort,
+                                                      Map<String, Warehouse> warehouses) {
+        Specification<StockMovement> spec = StockMovementSpecs.matches(
+                condition, warehouses.keySet(), period.start(), period.end());
+        List<StockMovement> movements = movementRepository
+                .findAll(spec, PageRequest.of(0, MAX_EXPORT_ROWS + 1, sort))
+                .getContent();
+        if (movements.size() > MAX_EXPORT_ROWS) {
+            throw new BusinessException(StockErrorCode.EXPORT_TOO_LARGE);
+        }
+
+        Map<String, ItemInfo> items = itemClient.lookup(
+                movements.stream().map(StockMovement::getSku).distinct().toList());
+        return movements.stream()
+                .map(movement -> StockMovementResponse.of(
+                        movement, warehouses.get(movement.getWarehouseCode()), items.get(movement.getSku())))
+                .toList();
+    }
+
+    // 조회 시작(포함)과 끝(미포함) 시각
+    private record Period(OffsetDateTime start, OffsetDateTime end) {}
+
+    // 기간 기본값을 적용하고 검증함. 종료일 하루를 모두 포함하도록 끝은 다음 날 0시
+    private Period resolvePeriod(StockMovementSearchCondition condition) {
+        LocalDate to = condition.to() != null ? condition.to() : LocalDate.now(clock);
+        LocalDate from = condition.from() != null ? condition.from() : to.minusDays(DEFAULT_PERIOD_DAYS);
+        validatePeriod(from, to);
+        return new Period(startOfDay(from), startOfDay(to.plusDays(1)));
     }
 
     // 양 끝 날짜를 포함해 최대 365일

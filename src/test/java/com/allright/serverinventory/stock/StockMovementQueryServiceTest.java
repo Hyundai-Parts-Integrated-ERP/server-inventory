@@ -1,5 +1,10 @@
 package com.allright.serverinventory.stock;
 
+import java.util.Collections;
+import java.nio.charset.StandardCharsets;
+import org.springframework.data.domain.Sort;
+import org.mockito.ArgumentCaptor;
+import com.allright.serverinventory.stock.dto.StockMovementExportFile;
 import com.allright.serverinventory.global.auth.Tenancy;
 import com.allright.serverinventory.global.exception.BusinessException;
 import com.allright.serverinventory.global.exception.CommonErrorCode;
@@ -103,6 +108,16 @@ class StockMovementQueryServiceTest {
                 .thenReturn(page);
     }
 
+    private StockMovementExportFile export(Tenancy tenancy) {
+        return service.exportMovements(
+                new StockMovementSearchCondition(null, null, null, null, null, null, null),
+                StockMovementSort.parse(null), tenancy);
+    }
+
+    private String text(StockMovementExportFile file) {
+        return new String(file.content(), StandardCharsets.UTF_8);
+    }
+
     private StockMovement movement(String sku, String warehouseCode) {
         OffsetDateTime at = OffsetDateTime.parse("2026-12-01T10:00:00+09:00");
         return StockMovement.builder()
@@ -198,6 +213,7 @@ class StockMovementQueryServiceTest {
 
         assertThat(result.content()).singleElement().satisfies(response -> {
             assertThat(response.itemName()).isEqualTo(SKU + " 이름");
+            assertThat(response.unit()).isEqualTo("EA");
             assertThat(response.warehouseName()).isEqualTo("서울 창고");
             assertThat(response.quantity()).isEqualTo(-30);
             assertThat(response.performedByName()).isNull();
@@ -230,6 +246,7 @@ class StockMovementQueryServiceTest {
         assertThat(response.quantity()).isEqualTo(-30);
         assertThat(response.warehouseName()).isEqualTo("서울 창고");
         assertThat(response.itemName()).isEqualTo(SKU + " 이름");
+        assertThat(response.unit()).isEqualTo("EA");
     }
 
     @Test
@@ -282,6 +299,7 @@ class StockMovementQueryServiceTest {
         StockMovementResponse response = service.getMovement(1L, HQ);
 
         assertThat(response.itemName()).isNull();
+        assertThat(response.unit()).isNull();
         assertThat(response.quantity()).isEqualTo(-30);
     }
 
@@ -323,6 +341,75 @@ class StockMovementQueryServiceTest {
         for (String employeeNumber : Arrays.asList(null, "", "  ")) {
             assertErrorCode(() -> myList(employeeNumber, HQ), CommonErrorCode.UNAUTHENTICATED);
         }
+
+        verifyNoInteractions(movementRepository);
+    }
+
+    @Test
+    @DisplayName("CSV: 조회 결과를 BOM과 헤더가 붙은 CSV와 날짜가 들어간 파일 이름으로 만든다")
+    void export_buildsCsv() {
+        givenPage(new PageImpl<>(List.of(movement(SKU)), PageRequest.of(0, 10_001), 1));
+
+        StockMovementExportFile file = export(HQ);
+
+        assertThat(file.filename()).isEqualTo("stock-movements-20261203.csv");
+        assertThat(text(file)).isEqualTo("\uFEFF발생일시,SKU,부품명,단위,창고,유형,수량,잔량,원천,원천번호,작업자\r\n"
+                + "2026-12-01 10:00,A-SKU,A-SKU 이름,EA,서울 창고,OUTBOUND,-30,245,SALES_ORDER,SO-2026-0012,HQ002\r\n");
+    }
+
+    @Test
+    @DisplayName("CSV: 한도보다 1건 더 조회하고 정렬을 그대로 전달한다")
+    void export_requestsLimitPlusOne() {
+        givenPage(Page.empty());
+        Sort sort = StockMovementSort.parse("occurredAt,asc");
+
+        service.exportMovements(
+                new StockMovementSearchCondition(null, null, null, null, null, null, null), sort, HQ);
+
+        ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
+        verify(movementRepository).findAll(
+                org.mockito.ArgumentMatchers.<Specification<StockMovement>>any(), pageable.capture());
+        assertThat(pageable.getValue().getPageNumber()).isZero();
+        assertThat(pageable.getValue().getPageSize()).isEqualTo(10_001);
+        assertThat(pageable.getValue().getSort()).isEqualTo(sort);
+    }
+
+    @Test
+    @DisplayName("CSV: 정확히 10,000건이면 내려준다")
+    void export_exactlyLimit_allowed() {
+        givenPage(new PageImpl<>(Collections.nCopies(10_000, movement(SKU)), PageRequest.of(0, 10_001), 10_000));
+
+        StockMovementExportFile file = export(HQ);
+
+        // 헤더 한 줄과 이력 10,000줄
+        assertThat(text(file).split("\r\n")).hasSize(10_001);
+    }
+
+    @Test
+    @DisplayName("CSV: 10,000건을 넘으면 EXPORT_TOO_LARGE이다")
+    void export_overLimit_tooLarge() {
+        givenPage(new PageImpl<>(Collections.nCopies(10_001, movement(SKU)), PageRequest.of(0, 10_001), 10_001));
+
+        assertErrorCode(() -> export(HQ), StockErrorCode.EXPORT_TOO_LARGE);
+    }
+
+    @Test
+    @DisplayName("CSV: 볼 수 있는 창고가 없으면 이력을 조회하지 않고 헤더만 있는 CSV이다")
+    void export_noVisibleWarehouse_headerOnly() {
+        StockMovementExportFile file = export(new Tenancy("BRANCH", HQ_WH));
+
+        assertThat(text(file)).isEqualTo("\uFEFF발생일시,SKU,부품명,단위,창고,유형,수량,잔량,원천,원천번호,작업자\r\n");
+        verifyNoInteractions(movementRepository);
+    }
+
+    @Test
+    @DisplayName("CSV: 조회 기간이 365일을 넘으면 PERIOD_TOO_LONG이다")
+    void export_periodTooLong() {
+        assertErrorCode(() -> service.exportMovements(
+                        new StockMovementSearchCondition(null, null, null, null, null,
+                                LocalDate.of(2025, 12, 3), LocalDate.of(2026, 12, 3)),
+                        StockMovementSort.parse(null), HQ),
+                CommonErrorCode.PERIOD_TOO_LONG);
 
         verifyNoInteractions(movementRepository);
     }
