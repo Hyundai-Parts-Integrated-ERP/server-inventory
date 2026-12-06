@@ -2,6 +2,7 @@ package com.allright.serverinventory.stock;
 
 import com.allright.serverinventory.global.auth.Tenancy;
 import com.allright.serverinventory.global.response.PageQuery;
+import com.allright.serverinventory.global.response.PageResponse;
 import com.allright.serverinventory.stock.domain.MovementType;
 import com.allright.serverinventory.stock.domain.SourceType;
 import com.allright.serverinventory.stock.domain.StockMovement;
@@ -126,5 +127,36 @@ class StockMovementSearchTest {
         save(SKU_A, WH1, MovementType.OUTBOUND, "SO-TS-2", NOON);
 
         assertThat(search(null, SKU_A, List.of(MovementType.OUTBOUND), "SO-TS-1", HQ)).containsExactly(match);
+    }
+
+    @Test
+    @DisplayName("검색: page × size가 int 범위를 넘으면 오류 없이 빈 목록과 전체 건수를 반환한다")
+    void hugePage_returnsEmptyContent() {
+        save(SKU_A, WH1, MovementType.INBOUND, "SO-TS-1", NOON);
+        save(SKU_B, WH1, MovementType.INBOUND, "SO-TS-2", NOON);
+        StockMovementSearchCondition condition = new StockMovementSearchCondition(
+                null, null, List.of(WH1), null, null, DAY, DAY);
+
+        PageResponse<StockMovementResponse> result = queryService.getMovements(
+                condition, StockMovementSort.parse(null), new PageQuery(Integer.MAX_VALUE, 100), HQ);
+
+        assertThat(result.content()).isEmpty();
+        assertThat(result.totalElements()).isEqualTo(2);
+        assertThat(result.totalPages()).isEqualTo(1);
+        assertThat(result.page()).isEqualTo(Integer.MAX_VALUE);
+    }
+
+    @Test
+    @DisplayName("검색: 마지막 페이지를 넘는 일반 page도 빈 목록이다")
+    void pageBeyondLast_returnsEmptyContent() {
+        save(SKU_A, WH1, MovementType.INBOUND, "SO-TS-1", NOON);
+        StockMovementSearchCondition condition = new StockMovementSearchCondition(
+                null, null, List.of(WH1), null, null, DAY, DAY);
+
+        PageResponse<StockMovementResponse> result = queryService.getMovements(
+                condition, StockMovementSort.parse(null), new PageQuery(5, 20), HQ);
+
+        assertThat(result.content()).isEmpty();
+        assertThat(result.totalElements()).isEqualTo(1);
     }
 }
