@@ -7,6 +7,7 @@ import lombok.*;
 import java.time.OffsetDateTime;
 
 import static com.allright.serverinventory.stock.exception.StockErrorCode.INSUFFICIENT_STOCK;
+import static com.allright.serverinventory.stock.exception.StockErrorCode.NEGATIVE_STOCK;
 
 @Entity
 @Table(name = "stocks", uniqueConstraints = @UniqueConstraint(columnNames = {"sku", "warehouse_code"}))
@@ -66,6 +67,15 @@ public class Stock {
             throw new BusinessException(INSUFFICIENT_STOCK);
         }
         this.currentQuantity -= quantity;
+        this.lastMovedAt = at;
+    }
+
+    // 증감량을 부호 있게 받아 반영. 결과가 0보다 작으면 거부함
+    public void adjust(int delta, OffsetDateTime at) {
+        if (currentQuantity + delta < 0) {
+            throw new BusinessException(NEGATIVE_STOCK);
+        }
+        this.currentQuantity += delta;
         this.lastMovedAt = at;
     }
 
