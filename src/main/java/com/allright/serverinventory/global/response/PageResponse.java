@@ -1,6 +1,7 @@
 package com.allright.serverinventory.global.response;
 
 import io.swagger.v3.oas.annotations.media.Schema;
+import org.springframework.data.domain.Page;
 
 import java.util.List;
 
@@ -28,5 +29,11 @@ public record PageResponse<T>(
         int to = (int) Math.min((long) from + size, all.size());
         int totalPages = (int) Math.ceil((double) all.size() / size);
         return new PageResponse<>(all.subList(from, to), page, size, all.size(), totalPages);
+    }
+
+    // DB에서 이미 페이지로 조회한 결과를 변환
+    public static <T> PageResponse<T> from(Page<T> page) {
+        return new PageResponse<>(page.getContent(), page.getNumber(), page.getSize(),
+                page.getTotalElements(), page.getTotalPages());
     }
 }

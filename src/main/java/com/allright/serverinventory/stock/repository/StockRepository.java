@@ -33,4 +33,6 @@ public interface StockRepository extends JpaRepository<Stock, Long> {
     Optional<Stock> findBySkuAndWarehouseCode(String sku, String warehouseCode);
 
     List<Stock> findByWarehouseCodeIn(Collection<String> warehouseCodes);
+
+    List<Stock> findBySkuAndWarehouseCodeInOrderByWarehouseCodeAsc(String sku, Collection<String> warehouseCodes);
 }

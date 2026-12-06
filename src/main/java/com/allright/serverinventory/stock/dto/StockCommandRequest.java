@@ -38,9 +38,11 @@ public record StockCommandRequest(
 
     @Schema(name = "StockCommandLine", description = "재고 반영 라인")
     public record Line(
-            @Schema(description = "부품 SKU. Inventory는 존재 여부를 검증하지 않으므로 호출 측이 보장해야 함",
+            @Schema(description = "부품 SKU. 영문 대문자, 숫자, 하이픈만 가능. 존재 여부는 호출 측이 보장해야 함",
                     example = "ENG-OIL-5W30-1L", requiredMode = Schema.RequiredMode.REQUIRED)
-            @NotBlank String sku,
+            @NotBlank
+            @Pattern(regexp = "^[A-Z0-9-]+$", message = "SKU는 영문 대문자, 숫자, 하이픈만 사용할 수 있습니다.")
+            String sku,
 
             @Schema(description = "창고 코드. 존재하는 활성 창고여야 함", example = "WH-HQ-001",
                     requiredMode = Schema.RequiredMode.REQUIRED)

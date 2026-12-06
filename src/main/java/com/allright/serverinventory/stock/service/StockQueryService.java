@@ -17,6 +17,7 @@ import com.allright.serverinventory.warehouse.domain.WarehouseType;
 import com.allright.serverinventory.warehouse.repository.WarehouseRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
@@ -141,6 +142,36 @@ public class StockQueryService {
                 adjustments);
     }
 
+    // 재고와 최근 이동을 같은 시점에서 읽는다 (READ COMMITTED는 조회마다 시점이 달라짐)
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public StockItemDetailResponse getItemDetail(String sku, String warehouseCode, Tenancy tenancy) {
+        ItemInfo item = itemClient.lookup(List.of(sku)).get(sku);
+        if (item == null) {
+            throw new BusinessException(ITEM_NOT_FOUND);
+        }
+
+        // warehouseCode를 보내면 그 창고만. 소속 밖 창고면 빈 결과 반환
+        List<String> requested = (warehouseCode == null || warehouseCode.isBlank()) ? null : List.of(warehouseCode);
+        Map<String, Warehouse> warehouses = visibleWarehouses(requested, tenancy);
+        if (warehouses.isEmpty()) {
+            return StockItemDetailResponse.of(item, List.of(), List.of());
+        }
+
+        List<StockItemDetailResponse.WarehouseStock> stocks = stockRepository
+                .findBySkuAndWarehouseCodeInOrderByWarehouseCodeAsc(sku, warehouses.keySet()).stream()
+                .map(stock -> StockItemDetailResponse.WarehouseStock.of(
+                        stock, warehouses.get(stock.getWarehouseCode()), effectiveSafetyStock(stock, item)))
+                .toList();
+
+        // 이동 이력도 볼 수 있는 창고의 것만 조회
+        List<StockItemDetailResponse.RecentMovement> movements = movementRepository
+                .findTop5BySkuAndWarehouseCodeInOrderByOccurredAtDescIdDesc(sku, warehouses.keySet()).stream()
+                .map(StockItemDetailResponse.RecentMovement::from)
+                .toList();
+
+        return StockItemDetailResponse.of(item, stocks, movements);
+    }
+
     // keyword는 SKU 부분 일치 (대소문자 무시). 부품명 검색은 Item 서비스 연동 후 적용
     private List<StockResponse> findStocks(Map<String, Warehouse> warehouses, String keyword) {
         if (warehouses.isEmpty()) {
@@ -166,8 +197,7 @@ public class StockQueryService {
     // 사용자가 볼 수 있는 창고 중 요청한 창고만. 소속 밖 창고를 요청하면 결과에서 빠짐
     private Map<String, Warehouse> visibleWarehouses(List<String> requested, Tenancy tenancy) {
         return warehouseRepository.findAll().stream()
-                .filter(w -> tenancy.canAccess(w.getCode()))
-                .filter(w -> !tenancy.isBranch() || w.getType() == WarehouseType.BRANCH)
+                .filter(w -> w.isVisibleTo(tenancy))
                 .filter(w -> requested == null || requested.isEmpty() || requested.contains(w.getCode()))
                 .collect(Collectors.toMap(Warehouse::getCode, Function.identity()));
     }

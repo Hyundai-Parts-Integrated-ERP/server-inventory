@@ -3,12 +3,10 @@ package com.allright.serverinventory.stock.service;
 import com.allright.serverinventory.global.exception.BusinessException;
 import com.allright.serverinventory.global.exception.CommonErrorCode;
 import com.allright.serverinventory.global.exception.ErrorResponse;
-import com.allright.serverinventory.stock.domain.MovementType;
-import com.allright.serverinventory.stock.domain.Stock;
-import com.allright.serverinventory.stock.domain.StockCommand;
-import com.allright.serverinventory.stock.domain.StockMovement;
-import com.allright.serverinventory.stock.dto.StockCommandRequest;
-import com.allright.serverinventory.stock.dto.StockCommandResponse;
+import com.allright.serverinventory.item.client.ItemClient;
+import com.allright.serverinventory.item.client.ItemInfo;
+import com.allright.serverinventory.stock.domain.*;
+import com.allright.serverinventory.stock.dto.*;
 import com.allright.serverinventory.stock.exception.StockErrorCode;
 import com.allright.serverinventory.stock.repository.StockCommandRepository;
 import com.allright.serverinventory.stock.repository.StockMovementRepository;
@@ -24,6 +22,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.OffsetDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 
 import static com.allright.serverinventory.stock.domain.MovementType.INBOUND;
@@ -39,6 +38,7 @@ public class StockCommandService {
     private final StockMovementRepository movementRepository;
     private final StockCommandRepository commandRepository;
     private final Clock clock;
+    private final ItemClient itemClient;
 
     private enum Direction { INCREASE, DECREASE }
     private record Key(String sku, String warehouseCode) {}
@@ -59,6 +59,161 @@ public class StockCommandService {
             throw new BusinessException(STOCK_COMMAND_NOT_COMMITTED);
         }
         return responseOf(commandId);
+    }
+
+    @Transactional
+    public StockResponse updateThresholds(String sku, String warehouseCode, StockThresholdRequest request) {
+        if (!request.isSafetyStockOverrideProvided() && !request.isExcessThresholdProvided()) {
+            throw new BusinessException(CommonErrorCode.VALIDATION_ERROR, List.of(
+                    new ErrorResponse.FieldViolation("body", "변경할 기준을 하나 이상 보내야 합니다.")));
+        }
+
+        // 비활성 창고도 기준 설정은 허용
+        Warehouse warehouse = warehouseRepository.findByCode(warehouseCode)
+                .orElseThrow(() -> new BusinessException(WAREHOUSE_NOT_FOUND));
+        ItemInfo item = itemClient.lookup(List.of(sku)).get(sku);
+        if (item == null) {
+            throw new BusinessException(ITEM_NOT_FOUND);
+        }
+
+        // 행이 없으면 수량 0으로 만든 뒤 잠금. 검증에 실패하면 롤백되어 행도 남지 않음
+        stockRepository.insertIfAbsent(sku, warehouseCode);
+        Stock stock = stockRepository.findForUpdate(sku, warehouseCode)
+                .orElseThrow(() -> new BusinessException(CommonErrorCode.CONCURRENT_MODIFICATION));
+
+        stock.changeThresholds(request.isSafetyStockOverrideProvided(),
+                request.getSafetyStockOverride(),
+                request.isExcessThresholdProvided(),
+                request.getExcessThreshold());
+
+        int safetyStock = stock.getSafetyStockOverride() != null
+                ? stock.getSafetyStockOverride()
+                : item.safetyStock();
+        if (stock.getExcessThreshold() != null && stock.getExcessThreshold() < safetyStock) {
+            throw new BusinessException(CommonErrorCode.VALIDATION_ERROR, List.of(
+                    new ErrorResponse.FieldViolation("excessThreshold", "과잉 기준은 안전재고 이상이어야 합니다.")));
+        }
+
+        // version 증가를 응답에 담기 위해 바로 반영
+        Stock saved = stockRepository.saveAndFlush(stock);
+        return StockResponse.of(saved, warehouse, item, safetyStock);
+    }
+
+    @Transactional
+    public StockAdjustmentResponse adjust(String idempotencyKey, String employeeNumber, StockAdjustmentRequest request) {
+        UUID key = parseIdempotencyKey(idempotencyKey);
+        validateQuantity(request);
+
+        Warehouse warehouse = warehouseRepository.findByCode(request.warehouseCode())
+                .orElseThrow(() -> new BusinessException(WAREHOUSE_NOT_FOUND));
+        ItemInfo item = itemClient.lookup(List.of(request.sku())).get(request.sku());
+        if (item == null) {
+            throw new BusinessException(ITEM_NOT_FOUND);
+        }
+
+        String commandId = "ADJUSTMENT:" + key;
+        OffsetDateTime now = OffsetDateTime.now(clock);
+        String hash = adjustmentHashOf(request, employeeNumber);
+
+        // 이미 처리된 키면 재처리 없이 이전 이력을 반환 (재고는 현재 값)
+        if (commandRepository.insertIfAbsent(commandId, hash, now) == 0) {
+            StockCommand existing = commandRepository.findById(commandId)
+                    .orElseThrow(() -> new BusinessException(CommonErrorCode.CONCURRENT_MODIFICATION));
+            if (!existing.getRequestHash().equals(hash)) {
+                throw new BusinessException(IDEMPOTENCY_KEY_REUSED);
+            }
+            StockMovement movement = movementRepository.findByCommandIdOrderByIdAsc(commandId).stream()
+                    .findFirst()
+                    .orElseThrow(() -> new BusinessException(CommonErrorCode.CONCURRENT_MODIFICATION));
+            Stock stock = stockRepository.findBySkuAndWarehouseCode(request.sku(), request.warehouseCode())
+                    .orElseThrow(() -> new BusinessException(CommonErrorCode.CONCURRENT_MODIFICATION));
+            return adjustmentResponseOf(stock, movement, warehouse, item);
+        }
+
+        if (!warehouse.isActive()) {
+            throw new BusinessException(INACTIVE_WAREHOUSE);
+        }
+        if (!item.active()) {
+            throw new BusinessException(INACTIVE_ITEM);
+        }
+
+        // 행이 없으면 수량 0으로 만든 뒤 잠금. 실패하면 롤백되어 행도 명령 기록도 남지 않음
+        stockRepository.insertIfAbsent(request.sku(), request.warehouseCode());
+        Stock stock = stockRepository.findForUpdate(request.sku(), request.warehouseCode())
+                .orElseThrow(() -> new BusinessException(CommonErrorCode.CONCURRENT_MODIFICATION));
+
+        if (request.expectedVersion() != null && request.expectedVersion() != stock.getVersion()) {
+            throw new BusinessException(CommonErrorCode.CONCURRENT_MODIFICATION);
+        }
+
+        int delta = switch (request.adjustmentType()) {
+            case INCREASE -> request.quantity();
+            case DECREASE -> -request.quantity();
+            case PHYSICAL_COUNT -> request.quantity() - stock.getCurrentQuantity();
+        };
+        if (delta == 0) {
+            throw new BusinessException(NO_STOCK_CHANGE);
+        }
+        stock.adjust(delta, now);
+
+        // version 증가를 응답에 담기 위해 바로 반영
+        Stock saved = stockRepository.saveAndFlush(stock);
+
+        String sourceNo = "ADJ-" + now.toLocalDate().format(DateTimeFormatter.BASIC_ISO_DATE)
+                + "-" + key.toString().substring(0, 8).toUpperCase();
+        StockMovement movement = movementRepository.save(StockMovement.ofAdjustment(
+                commandId, request.sku(), request.warehouseCode(), delta,
+                saved.getCurrentQuantity(), sourceNo, request.reasonCode(), request.memo(),
+                employeeNumber, now));
+
+        return adjustmentResponseOf(saved, movement, warehouse, item);
+    }
+
+    private UUID parseIdempotencyKey(String value) {
+        try {
+            return UUID.fromString(value);
+        } catch (IllegalArgumentException | NullPointerException e) {
+            throw new BusinessException(CommonErrorCode.VALIDATION_ERROR, List.of(
+                    new ErrorResponse.FieldViolation("Idempotency-Key", "UUID 형식의 헤더가 필요합니다.")));
+        }
+    }
+
+    // 증가, 감소는 1 이상, 실사 수량은 0 이상
+    private void validateQuantity(StockAdjustmentRequest request) {
+        int min = request.adjustmentType() == AdjustmentType.PHYSICAL_COUNT ? 0 : 1;
+        if (request.quantity() < min) {
+            throw new BusinessException(CommonErrorCode.VALIDATION_ERROR, List.of(
+                    new ErrorResponse.FieldViolation("quantity", min + " 이상이어야 합니다.")));
+        }
+    }
+
+    private StockAdjustmentResponse adjustmentResponseOf(Stock stock, StockMovement movement,
+                                                         Warehouse warehouse, ItemInfo item) {
+        int safetyStock = stock.getSafetyStockOverride() != null
+                ? stock.getSafetyStockOverride()
+                : item.safetyStock();
+        return new StockAdjustmentResponse(
+                StockResponse.of(stock, warehouse, item, safetyStock),
+                StockMovementResponse.of(movement, warehouse, item));
+    }
+
+    private String adjustmentHashOf(StockAdjustmentRequest request, String employeeNumber) {
+        return sha256(String.join("|", "ADJUSTMENT",
+                request.adjustmentType().name(), request.sku(), request.warehouseCode(),
+                String.valueOf(request.quantity()), request.reasonCode(),
+                String.valueOf(request.memo()),
+                String.valueOf(request.expectedVersion()),
+                employeeNumber));
+    }
+
+    private String sha256(String text) {
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256")
+                    .digest(text.getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(digest);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     private StockCommandResponse apply(StockCommandRequest request, Direction direction) {
@@ -154,12 +309,7 @@ public class StockCommandService {
                 .append(request.performedBy());
         lines.forEach((k, q) -> sb.append('|').append(k.sku()).append(',')
                 .append(k.warehouseCode()).append(',').append(q));
-        try {
-            byte[] digest = MessageDigest.getInstance("SHA-256")
-                    .digest(sb.toString().getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(digest);
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
-        }
+
+        return sha256(sb.toString());
     }
 }

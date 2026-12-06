@@ -81,4 +81,24 @@ public class StockMovement {
                 .recordedAt(at)
                 .build();
     }
+
+    public static StockMovement ofAdjustment(String commandId, String sku, String warehouseCode,
+                                             int signedQuantity, int balanceAfter, String sourceNo,
+                                             String reasonCode, String memo, String performedBy, OffsetDateTime at) {
+        return StockMovement.builder()
+                .commandId(commandId)
+                .sku(sku)
+                .warehouseCode(warehouseCode)
+                .type(MovementType.ADJUST)
+                .quantity(signedQuantity)
+                .balanceAfter(balanceAfter)
+                .sourceType(SourceType.ADJUSTMENT)
+                .sourceNo(sourceNo)
+                .reasonCode(reasonCode)
+                .memo(memo)
+                .performedBy(performedBy)
+                .occurredAt(at)
+                .recordedAt(at)
+                .build();
+    }
 }
