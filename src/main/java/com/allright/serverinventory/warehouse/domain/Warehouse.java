@@ -1,5 +1,6 @@
 package com.allright.serverinventory.warehouse.domain;
 
+import com.allright.serverinventory.global.auth.Tenancy;
 import jakarta.persistence.*;
 import lombok.*;
 
@@ -55,5 +56,9 @@ public class Warehouse {
 
     public void changeActive(boolean active) {
         this.active = active;
+    }
+
+    public boolean isVisibleTo(Tenancy tenancy) {
+        return tenancy.canAccess(code) && (!tenancy.isBranch() || type == WarehouseType.BRANCH);
     }
 }

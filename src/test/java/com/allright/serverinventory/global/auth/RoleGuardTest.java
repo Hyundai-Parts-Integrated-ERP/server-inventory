@@ -36,8 +36,36 @@ class RoleGuardTest {
         assertError(role, CommonErrorCode.UNAUTHENTICATED);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"BRANCH_MANAGER", "BRANCH_STAFF"})
+    @DisplayName("지점 직원 권한: BRANCH_MANAGER, BRANCH_STAFF는 통과한다")
+    void branchMember_allowed(String role) {
+        assertThatCode(() -> RoleGuard.requireBranchMember(role)).doesNotThrowAnyException();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"ADMIN", "HQ_MANAGER", "HQ_STAFF", "branch_staff", "UNKNOWN"})
+    @DisplayName("지점 직원 권한: 그 밖의 역할은 FORBIDDEN이다")
+    void branchMember_otherRoles_forbidden(String role) {
+        assertBranchMemberError(role, CommonErrorCode.FORBIDDEN);
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {"   "})
+    @DisplayName("지점 직원 권한: 역할이 없으면 UNAUTHENTICATED이다")
+    void branchMember_missingRole_unauthenticated(String role) {
+        assertBranchMemberError(role, CommonErrorCode.UNAUTHENTICATED);
+    }
+
     private void assertError(String role, ErrorCode expected) {
         assertThatThrownBy(() -> RoleGuard.requireWarehouseManager(role))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(expected));
+    }
+
+    private void assertBranchMemberError(String role, ErrorCode expected) {
+        assertThatThrownBy(() -> RoleGuard.requireBranchMember(role))
                 .isInstanceOfSatisfying(BusinessException.class,
                         e -> assertThat(e.getErrorCode()).isEqualTo(expected));
     }

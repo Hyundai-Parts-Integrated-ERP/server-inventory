@@ -197,8 +197,7 @@ public class StockQueryService {
     // 사용자가 볼 수 있는 창고 중 요청한 창고만. 소속 밖 창고를 요청하면 결과에서 빠짐
     private Map<String, Warehouse> visibleWarehouses(List<String> requested, Tenancy tenancy) {
         return warehouseRepository.findAll().stream()
-                .filter(w -> tenancy.canAccess(w.getCode()))
-                .filter(w -> !tenancy.isBranch() || w.getType() == WarehouseType.BRANCH)
+                .filter(w -> w.isVisibleTo(tenancy))
                 .filter(w -> requested == null || requested.isEmpty() || requested.contains(w.getCode()))
                 .collect(Collectors.toMap(Warehouse::getCode, Function.identity()));
     }
