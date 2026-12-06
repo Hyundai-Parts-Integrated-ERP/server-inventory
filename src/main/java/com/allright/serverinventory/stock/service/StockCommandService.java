@@ -22,7 +22,6 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.OffsetDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.*;
 
 import static com.allright.serverinventory.stock.domain.MovementType.INBOUND;
@@ -159,8 +158,8 @@ public class StockCommandService {
         // version 증가를 응답에 담기 위해 바로 반영
         Stock saved = stockRepository.saveAndFlush(stock);
 
-        String sourceNo = "ADJ-" + now.toLocalDate().format(DateTimeFormatter.BASIC_ISO_DATE)
-                + "-" + key.toString().substring(0, 8).toUpperCase();
+        // 번호는 시퀀스에서 받으므로 실패한 요청이 있으면 빈 번호가 생길 수 있음
+        String sourceNo = "ADJ-%d-%04d".formatted(now.getYear(), movementRepository.nextAdjustmentNo());
         StockMovement movement = movementRepository.save(StockMovement.ofAdjustment(
                 commandId, request.sku(), request.warehouseCode(), delta,
                 saved.getCurrentQuantity(), sourceNo, request.reasonCode(), request.memo(),
