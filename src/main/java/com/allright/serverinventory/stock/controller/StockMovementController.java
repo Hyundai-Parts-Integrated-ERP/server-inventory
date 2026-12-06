@@ -1,0 +1,49 @@
+package com.allright.serverinventory.stock.controller;
+
+import com.allright.serverinventory.global.auth.AuthHeaders;
+import com.allright.serverinventory.global.auth.Tenancy;
+import com.allright.serverinventory.global.response.PageQuery;
+import com.allright.serverinventory.global.response.PageResponse;
+import com.allright.serverinventory.stock.controller.docs.StockMovementControllerDocs;
+import com.allright.serverinventory.stock.domain.MovementType;
+import com.allright.serverinventory.stock.dto.StockMovementResponse;
+import com.allright.serverinventory.stock.dto.StockMovementSearchCondition;
+import com.allright.serverinventory.stock.dto.StockMovementSort;
+import com.allright.serverinventory.stock.service.StockMovementQueryService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.web.bind.annotation.*;
+
+import java.time.LocalDate;
+import java.util.List;
+
+@RestController
+@RequiredArgsConstructor
+@RequestMapping("/api/v1/inventory/stock-movements")
+public class StockMovementController implements StockMovementControllerDocs {
+
+    private final StockMovementQueryService stockMovementQueryService;
+
+    @Override
+    @GetMapping
+    public PageResponse<StockMovementResponse> getMovements(
+            @RequestHeader(value = AuthHeaders.TENANCY_TYPE, required = false) String tenancyType,
+            @RequestHeader(value = AuthHeaders.TENANCY_CODE, required = false) String tenancyCode,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String sku,
+            @RequestParam(required = false) List<String> warehouseCodes,
+            @RequestParam(required = false) List<MovementType> types,
+            @RequestParam(required = false) String sourceNo,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "50") int size,
+            @RequestParam(required = false) String sort) {
+        Tenancy tenancy = Tenancy.of(tenancyType, tenancyCode);
+        return stockMovementQueryService.getMovements(
+                new StockMovementSearchCondition(keyword, sku, warehouseCodes, types, sourceNo, from, to),
+                StockMovementSort.parse(sort),
+                PageQuery.of(page, size),
+                tenancy);
+    }
+}

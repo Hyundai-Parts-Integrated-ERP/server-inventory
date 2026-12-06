@@ -12,6 +12,8 @@ public enum CommonErrorCode implements ErrorCode {
             HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "입력값을 확인해 주세요."),
     REQUEST_ERROR(
             HttpStatus.BAD_REQUEST, "REQUEST_ERROR", "요청을 처리할 수 없습니다."),
+    PERIOD_TOO_LONG(
+            HttpStatus.BAD_REQUEST, "PERIOD_TOO_LONG", "조회 기간은 최대 365일입니다."),
     UNAUTHENTICATED(
             HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED", "인증이 필요합니다."),
     FORBIDDEN(
