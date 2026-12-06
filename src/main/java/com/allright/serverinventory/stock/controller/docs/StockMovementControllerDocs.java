@@ -95,4 +95,69 @@ public interface StockMovementControllerDocs {
             @Parameter(description = "페이지 번호. 0부터 시작함", example = "0") int page,
             @Parameter(description = "페이지 크기. 1~100", example = "50") int size,
             @Parameter(description = "정렬", example = "occurredAt,desc") String sort);
+
+    @Operation(summary = "재고 이동 이력 단건",
+            description = """
+            재고 이동 이력 한 건을 조회함
+            - 본사(HQ)는 모든 이력, 지점(BRANCH)은 소속 코드와 일치하는 지점 창고의 이력만 조회 가능
+            - 소속 밖 창고의 이력은 존재 여부를 숨기려고 없는 이력과 같이 404로 응답함
+            - 응답 항목은 목록의 항목과 같음
+            """)
+    @ApiResponses({
+            @ApiResponse(
+                    responseCode = "200",
+                    description = "조회 성공",
+                    content = @Content(
+                            mediaType = JSON,
+                            schema = @Schema(implementation = StockMovementResponse.class))),
+
+            @ApiResponse(
+                    responseCode = "400",
+                    description = "- `VALIDATION_ERROR`: `id`가 숫자가 아닌 경우",
+                    content = @Content(
+                            mediaType = JSON,
+                            schema = @Schema(implementation = ErrorResponse.class),
+                            examples = @ExampleObject(name = "VALIDATION_ERROR", value = """
+                                    {
+                                        "code": "VALIDATION_ERROR",
+                                        "message": "입력값을 확인해 주세요.",
+                                        "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47",
+                                        "errors": [
+                                            { "field": "id", "reason": "입력값 형식이 올바르지 않습니다." }
+                                        ]
+                                    }
+                                    """))),
+
+            @ApiResponse(
+                    responseCode = "401",
+                    description = "- `UNAUTHENTICATED`: 소속 헤더가 없거나 빈 값인 경우",
+                    content = @Content(
+                            mediaType = JSON,
+                            schema = @Schema(implementation = ErrorResponse.class),
+                            examples = @ExampleObject(name = "UNAUTHENTICATED", value = """
+                                    {
+                                        "code": "UNAUTHENTICATED",
+                                        "message": "인증이 필요합니다.",
+                                        "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47"
+                                    }
+                                    """))),
+
+            @ApiResponse(
+                    responseCode = "404",
+                    description = "- `MOVEMENT_NOT_FOUND`: 이력이 없거나 소속 밖 창고의 이력인 경우",
+                    content = @Content(
+                            mediaType = JSON,
+                            schema = @Schema(implementation = ErrorResponse.class),
+                            examples = @ExampleObject(name = "MOVEMENT_NOT_FOUND", value = """
+                                    {
+                                        "code": "MOVEMENT_NOT_FOUND",
+                                        "message": "재고 이동 이력을 찾을 수 없습니다.",
+                                        "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47"
+                                    }
+                                    """)))
+    })
+    StockMovementResponse getMovement(
+            @Parameter(description = "소속 유형(HQ, BRANCH). Gateway가 전달함", example = "HQ") String tenancyType,
+            @Parameter(description = "소속 코드. 본사는 HQ, 지점은 지점 창고 코드. Gateway가 전달함", example = "HQ") String tenancyCode,
+            @Parameter(description = "이력 ID", example = "9812") Long id);
 }

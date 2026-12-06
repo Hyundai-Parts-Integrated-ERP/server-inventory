@@ -8,9 +8,11 @@ import com.allright.serverinventory.global.response.PageQuery;
 import com.allright.serverinventory.global.response.PageResponse;
 import com.allright.serverinventory.item.client.ItemClient;
 import com.allright.serverinventory.item.client.ItemInfo;
+import com.allright.serverinventory.stock.domain.Stock;
 import com.allright.serverinventory.stock.domain.StockMovement;
 import com.allright.serverinventory.stock.dto.StockMovementResponse;
 import com.allright.serverinventory.stock.dto.StockMovementSearchCondition;
+import com.allright.serverinventory.stock.exception.StockErrorCode;
 import com.allright.serverinventory.stock.repository.StockMovementRepository;
 import com.allright.serverinventory.stock.repository.StockMovementSpecs;
 import com.allright.serverinventory.warehouse.domain.Warehouse;
@@ -93,5 +95,18 @@ public class StockMovementQueryService {
                 .filter(w -> w.isVisibleTo(tenancy))
                 .filter(w -> requested == null || requested.isEmpty() || requested.contains(w.getCode()))
                 .collect(Collectors.toMap(Warehouse::getCode, Function.identity()));
+    }
+
+    public StockMovementResponse getMovement(Long id, Tenancy tenancy) {
+        StockMovement movement = movementRepository.findById(id)
+                .orElseThrow(() -> new BusinessException(StockErrorCode.MOVEMENT_NOT_FOUND));
+
+        // 소속 밖 창고의 이력은 존재 여부를 드러내지 않도록 없는 이력과 같이 응답
+        Warehouse warehouse = warehouseRepository.findByCode(movement.getWarehouseCode())
+                .filter(w -> w.isVisibleTo(tenancy))
+                .orElseThrow(() -> new BusinessException(StockErrorCode.MOVEMENT_NOT_FOUND));
+
+        ItemInfo item = itemClient.lookup(List.of(movement.getSku())).get(movement.getSku());
+        return StockMovementResponse.of(movement, warehouse, item);
     }
 }

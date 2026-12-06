@@ -3,6 +3,7 @@ package com.allright.serverinventory.stock;
 import com.allright.serverinventory.global.auth.Tenancy;
 import com.allright.serverinventory.global.exception.BusinessException;
 import com.allright.serverinventory.global.exception.CommonErrorCode;
+import com.allright.serverinventory.global.exception.ErrorCode;
 import com.allright.serverinventory.global.exception.ErrorResponse;
 import com.allright.serverinventory.global.response.PageQuery;
 import com.allright.serverinventory.global.response.PageResponse;
@@ -14,6 +15,7 @@ import com.allright.serverinventory.stock.domain.StockMovement;
 import com.allright.serverinventory.stock.dto.StockMovementResponse;
 import com.allright.serverinventory.stock.dto.StockMovementSearchCondition;
 import com.allright.serverinventory.stock.dto.StockMovementSort;
+import com.allright.serverinventory.stock.exception.StockErrorCode;
 import com.allright.serverinventory.stock.repository.StockMovementRepository;
 import com.allright.serverinventory.stock.repository.StockMovementSpecs;
 import com.allright.serverinventory.stock.service.StockMovementQueryService;
@@ -39,6 +41,7 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -93,20 +96,29 @@ class StockMovementQueryServiceTest {
                 .thenReturn(page);
     }
 
-    private StockMovement movement(String sku) {
+    private StockMovement movement(String sku, String warehouseCode) {
         OffsetDateTime at = OffsetDateTime.parse("2026-12-01T10:00:00+09:00");
         return StockMovement.builder()
-                .id(1L).sku(sku).warehouseCode(HQ_WH).type(MovementType.OUTBOUND)
+                .id(1L).sku(sku).warehouseCode(warehouseCode).type(MovementType.OUTBOUND)
                 .quantity(-30).balanceAfter(245)
                 .sourceType(SourceType.SALES_ORDER).sourceNo("SO-2026-0012")
                 .performedBy("HQ002").occurredAt(at).recordedAt(at)
                 .build();
     }
 
-    private void assertErrorCode(Runnable call, CommonErrorCode expected) {
+    private StockMovement movement(String sku) {
+        return movement(sku, HQ_WH);
+    }
+
+    private void assertErrorCode(Runnable call, ErrorCode expected) {
         assertThatThrownBy(call::run)
                 .isInstanceOfSatisfying(BusinessException.class, e ->
                         assertThat(e.getErrorCode()).isEqualTo(expected));
+    }
+
+    private void givenWarehouse(String code, String name, WarehouseType type) {
+        when(warehouseRepository.findByCode(code))
+                .thenReturn(Optional.of(Warehouse.of(code, name, type, "서울", null, true)));
     }
 
     @Test
@@ -197,5 +209,72 @@ class StockMovementQueryServiceTest {
         assertThat(list(null, null, HQ, 50).content())
                 .singleElement()
                 .satisfies(response -> assertThat(response.itemName()).isNull());
+    }
+
+    @Test
+    @DisplayName("단건: 본사는 모든 창고의 이력을 조회한다")
+    void getMovement_hq() {
+        when(movementRepository.findById(1L)).thenReturn(Optional.of(movement(SKU)));
+        givenWarehouse(HQ_WH, "서울 창고", WarehouseType.HQ);
+
+        StockMovementResponse response = service.getMovement(1L, HQ);
+
+        assertThat(response.id()).isEqualTo(1L);
+        assertThat(response.quantity()).isEqualTo(-30);
+        assertThat(response.warehouseName()).isEqualTo("서울 창고");
+        assertThat(response.itemName()).isEqualTo(SKU + " 이름");
+    }
+
+    @Test
+    @DisplayName("단건: 지점은 자기 지점 창고의 이력을 조회한다")
+    void getMovement_branchOwn() {
+        when(movementRepository.findById(1L)).thenReturn(Optional.of(movement(SKU, BR_WH)));
+        givenWarehouse(BR_WH, "서울 강남지점", WarehouseType.BRANCH);
+
+        StockMovementResponse response = service.getMovement(1L, new Tenancy("BRANCH", BR_WH));
+
+        assertThat(response.warehouseCode()).isEqualTo(BR_WH);
+        assertThat(response.warehouseName()).isEqualTo("서울 강남지점");
+    }
+
+    @Test
+    @DisplayName("단건: 지점이 다른 창고의 이력을 조회하면 MOVEMENT_NOT_FOUND이다")
+    void getMovement_branchOther_notFound() {
+        when(movementRepository.findById(1L)).thenReturn(Optional.of(movement(SKU, HQ_WH)));
+        givenWarehouse(HQ_WH, "서울 창고", WarehouseType.HQ);
+
+        assertErrorCode(() -> service.getMovement(1L, new Tenancy("BRANCH", BR_WH)),
+                StockErrorCode.MOVEMENT_NOT_FOUND);
+    }
+
+    @Test
+    @DisplayName("단건: 없는 이력이면 MOVEMENT_NOT_FOUND이다")
+    void getMovement_missing_notFound() {
+        when(movementRepository.findById(1L)).thenReturn(Optional.empty());
+
+        assertErrorCode(() -> service.getMovement(1L, HQ), StockErrorCode.MOVEMENT_NOT_FOUND);
+
+        verifyNoInteractions(warehouseRepository);
+    }
+
+    @Test
+    @DisplayName("단건: 이력의 창고 정보가 없으면 MOVEMENT_NOT_FOUND이다")
+    void getMovement_missingWarehouse_notFound() {
+        when(movementRepository.findById(1L)).thenReturn(Optional.of(movement(SKU, "WH-XX-999")));
+        when(warehouseRepository.findByCode("WH-XX-999")).thenReturn(Optional.empty());
+
+        assertErrorCode(() -> service.getMovement(1L, HQ), StockErrorCode.MOVEMENT_NOT_FOUND);
+    }
+
+    @Test
+    @DisplayName("단건: 부품 정보가 없으면 부품 이름은 null이다")
+    void getMovement_unknownItem_nullName() {
+        when(movementRepository.findById(1L)).thenReturn(Optional.of(movement("UNKNOWN-SKU")));
+        givenWarehouse(HQ_WH, "서울 창고", WarehouseType.HQ);
+
+        StockMovementResponse response = service.getMovement(1L, HQ);
+
+        assertThat(response.itemName()).isNull();
+        assertThat(response.quantity()).isEqualTo(-30);
     }
 }

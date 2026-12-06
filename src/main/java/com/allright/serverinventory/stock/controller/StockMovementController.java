@@ -46,4 +46,13 @@ public class StockMovementController implements StockMovementControllerDocs {
                 PageQuery.of(page, size),
                 tenancy);
     }
+
+    @Override
+    @GetMapping("/{id}")
+    public StockMovementResponse getMovement(
+            @RequestHeader(value = AuthHeaders.TENANCY_TYPE, required = false) String tenancyType,
+            @RequestHeader(value = AuthHeaders.TENANCY_CODE, required = false) String tenancyCode,
+            @PathVariable Long id) {
+        return stockMovementQueryService.getMovement(id, Tenancy.of(tenancyType, tenancyCode));
+    }
 }
