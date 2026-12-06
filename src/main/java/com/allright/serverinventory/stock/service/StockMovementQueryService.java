@@ -65,6 +65,14 @@ public class StockMovementQueryService {
 
         Specification<StockMovement> spec = StockMovementSpecs.matches(
                 condition, warehouses.keySet(), period.start(), period.end());
+
+        // 너무 큰 page는 offset이 int를 넘어 조회할 수 없고 그 뒤에는 데이터가 없으므로 빈 목록으로 응답
+        if (pageQuery.isOffsetOverflow()) {
+            long total = movementRepository.count(spec);
+            int totalPages = (int) Math.ceil((double) total / pageQuery.size());
+            return new PageResponse<>(List.of(), pageQuery.page(), pageQuery.size(), total, totalPages);
+        }
+
         Page<StockMovement> movements = movementRepository.findAll(
                 spec, PageRequest.of(pageQuery.page(), pageQuery.size(), sort));
 

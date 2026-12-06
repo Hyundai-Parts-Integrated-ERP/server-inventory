@@ -21,6 +21,11 @@ public record PageQuery(int page, int size) {
         return new PageQuery(page, size);
     }
 
+    // page × size가 int 범위를 넘으면 DB 조회의 시작 위치(offset)로 쓸 수 없음
+    public boolean isOffsetOverflow() {
+        return (long) page * size > Integer.MAX_VALUE;
+    }
+
     private static BusinessException invalid(String field, String reason) {
         return new BusinessException(CommonErrorCode.VALIDATION_ERROR,
                 List.of(new ErrorResponse.FieldViolation(field, reason)));

@@ -45,4 +45,17 @@ class PageTest {
                             .satisfies(v -> assertThat(v.field()).isEqualTo(field));
                 });
     }
+
+    @ParameterizedTest(name = "page {0}, size {1} -> 오버플로 {2}")
+    @CsvSource({
+            "0, 20, false",
+            "21474836, 100, false",
+            "21474837, 100, true",
+            "2147483647, 1, false",
+            "2147483647, 2, true"
+    })
+    @DisplayName("page × size가 int 범위를 넘는지 판단한다")
+    void offsetOverflow(int page, int size, boolean expected) {
+        assertThat(new PageQuery(page, size).isOffsetOverflow()).isEqualTo(expected);
+    }
 }
