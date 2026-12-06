@@ -3,12 +3,16 @@ package com.allright.serverinventory.stock.service;
 import com.allright.serverinventory.global.exception.BusinessException;
 import com.allright.serverinventory.global.exception.CommonErrorCode;
 import com.allright.serverinventory.global.exception.ErrorResponse;
+import com.allright.serverinventory.item.client.ItemClient;
+import com.allright.serverinventory.item.client.ItemInfo;
 import com.allright.serverinventory.stock.domain.MovementType;
 import com.allright.serverinventory.stock.domain.Stock;
 import com.allright.serverinventory.stock.domain.StockCommand;
 import com.allright.serverinventory.stock.domain.StockMovement;
 import com.allright.serverinventory.stock.dto.StockCommandRequest;
 import com.allright.serverinventory.stock.dto.StockCommandResponse;
+import com.allright.serverinventory.stock.dto.StockResponse;
+import com.allright.serverinventory.stock.dto.StockThresholdRequest;
 import com.allright.serverinventory.stock.exception.StockErrorCode;
 import com.allright.serverinventory.stock.repository.StockCommandRepository;
 import com.allright.serverinventory.stock.repository.StockMovementRepository;
@@ -39,6 +43,7 @@ public class StockCommandService {
     private final StockMovementRepository movementRepository;
     private final StockCommandRepository commandRepository;
     private final Clock clock;
+    private final ItemClient itemClient;
 
     private enum Direction { INCREASE, DECREASE }
     private record Key(String sku, String warehouseCode) {}
@@ -59,6 +64,44 @@ public class StockCommandService {
             throw new BusinessException(STOCK_COMMAND_NOT_COMMITTED);
         }
         return responseOf(commandId);
+    }
+
+    @Transactional
+    public StockResponse updateThresholds(String sku, String warehouseCode, StockThresholdRequest request) {
+        if (!request.isSafetyStockOverrideProvided() && !request.isExcessThresholdProvided()) {
+            throw new BusinessException(CommonErrorCode.VALIDATION_ERROR, List.of(
+                    new ErrorResponse.FieldViolation("body", "변경할 기준을 하나 이상 보내야 합니다.")));
+        }
+
+        // 비활성 창고도 기준 설정은 허용
+        Warehouse warehouse = warehouseRepository.findByCode(warehouseCode)
+                .orElseThrow(() -> new BusinessException(WAREHOUSE_NOT_FOUND));
+        ItemInfo item = itemClient.lookup(List.of(sku)).get(sku);
+        if (item == null) {
+            throw new BusinessException(ITEM_NOT_FOUND);
+        }
+
+        // 행이 없으면 수량 0으로 만든 뒤 잠금. 검증에 실패하면 롤백되어 행도 남지 않음
+        stockRepository.insertIfAbsent(sku, warehouseCode);
+        Stock stock = stockRepository.findForUpdate(sku, warehouseCode)
+                .orElseThrow(() -> new BusinessException(CommonErrorCode.CONCURRENT_MODIFICATION));
+
+        stock.changeThresholds(request.isSafetyStockOverrideProvided(),
+                request.getSafetyStockOverride(),
+                request.isExcessThresholdProvided(),
+                request.getExcessThreshold());
+
+        int safetyStock = stock.getSafetyStockOverride() != null
+                ? stock.getSafetyStockOverride()
+                : item.safetyStock();
+        if (stock.getExcessThreshold() != null && stock.getExcessThreshold() < safetyStock) {
+            throw new BusinessException(CommonErrorCode.VALIDATION_ERROR, List.of(
+                    new ErrorResponse.FieldViolation("excessThreshold", "과잉 기준은 안전재고 이상이어야 합니다.")));
+        }
+
+        // version 증가를 응답에 담기 위해 바로 반영
+        Stock saved = stockRepository.saveAndFlush(stock);
+        return StockResponse.of(saved, warehouse, item, safetyStock);
     }
 
     private StockCommandResponse apply(StockCommandRequest request, Direction direction) {

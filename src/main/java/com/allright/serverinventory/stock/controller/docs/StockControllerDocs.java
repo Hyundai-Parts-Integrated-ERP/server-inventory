@@ -6,6 +6,7 @@ import com.allright.serverinventory.stock.domain.StockStatus;
 import com.allright.serverinventory.stock.dto.StockItemDetailResponse;
 import com.allright.serverinventory.stock.dto.StockResponse;
 import com.allright.serverinventory.stock.dto.StockSummaryResponse;
+import com.allright.serverinventory.stock.dto.StockThresholdRequest;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -229,4 +230,127 @@ public interface StockControllerDocs {
             @Parameter(description = "소속 코드. 본사는 HQ, 지점은 지점 창고 코드. Gateway가 전달함", example = "HQ") String tenancyCode,
             @Parameter(description = "부품 SKU", example = "ENG-OIL-5W30-1L") String sku,
             @Parameter(description = "창고 코드", example = "WH-HQ-001") String warehouseCode);
+
+    @Operation(summary = "재고 기준 설정",
+            description = """
+            부품 하나의 창고별 안전재고와 과잉 기준을 설정함
+            - ADMIN, HQ_MANAGER만 가능함
+            - 보낸 필드만 변경함. 생략하면 기존 값을 유지하고, null을 명시하면 설정을 해제함
+            - `safetyStockOverride`, `excessThreshold` 중 하나 이상 보내야 하며 값은 0 이상 정수임
+            - 변경 후 `excessThreshold`는 유효 안전재고 이상이어야 함. 유효 안전재고는 `safetyStockOverride`가 있으면 그 값, 없으면 부품 기본값임
+            - 재고 행이 아직 없으면 수량 0 행을 만들어 기준만 저장함
+            - 비활성 창고도 설정 가능함
+            - 요청 본문에 `version`은 없으며 같은 재고 행의 동시 수정은 서버가 순서대로 처리함
+            - 응답은 갱신된 재고이며 값이 바뀌면 `version`이 1 증가함
+            """)
+    @ApiResponses({
+            @ApiResponse(
+                    responseCode = "200",
+                    description = "설정 성공",
+                    content = @Content(
+                            mediaType = JSON,
+                            schema = @Schema(implementation = StockResponse.class))),
+
+            @ApiResponse(
+                    responseCode = "400",
+                    description = """
+                            - `VALIDATION_ERROR`: 값이 음수이거나 정수가 아닌 경우
+                            - `VALIDATION_ERROR`: 두 필드를 모두 생략한 경우 (`errors[].field`가 `body`)
+                            - `VALIDATION_ERROR`: 과잉 기준이 안전재고보다 작은 경우 (`errors[].field`가 `excessThreshold`)
+                            """,
+                    content = @Content(
+                            mediaType = JSON,
+                            schema = @Schema(implementation = ErrorResponse.class),
+                            examples = {
+                                    @ExampleObject(name = "값 오류", value = """
+                                            {
+                                                "code": "VALIDATION_ERROR",
+                                                "message": "입력값을 확인해 주세요.",
+                                                "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47",
+                                                "errors": [
+                                                    { "field": "safetyStockOverride", "reason": "0 이상이어야 합니다." }
+                                                ]
+                                            }
+                                            """),
+                                    @ExampleObject(name = "변경할 기준 없음", value = """
+                                            {
+                                                "code": "VALIDATION_ERROR",
+                                                "message": "입력값을 확인해 주세요.",
+                                                "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47",
+                                                "errors": [
+                                                    { "field": "body", "reason": "변경할 기준을 하나 이상 보내야 합니다." }
+                                                ]
+                                            }
+                                            """),
+                                    @ExampleObject(name = "과잉 기준 오류", value = """
+                                            {
+                                                "code": "VALIDATION_ERROR",
+                                                "message": "입력값을 확인해 주세요.",
+                                                "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47",
+                                                "errors": [
+                                                    { "field": "excessThreshold", "reason": "과잉 기준은 안전재고 이상이어야 합니다." }
+                                                ]
+                                            }
+                                            """)
+                            })),
+
+            @ApiResponse(
+                    responseCode = "401",
+                    description = "- `UNAUTHENTICATED`: `X-User-Role` 헤더가 없거나 빈 값인 경우",
+                    content = @Content(
+                            mediaType = JSON,
+                            schema = @Schema(implementation = ErrorResponse.class),
+                            examples = @ExampleObject(name = "UNAUTHENTICATED", value = """
+                                    {
+                                        "code": "UNAUTHENTICATED",
+                                        "message": "인증이 필요합니다.",
+                                        "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47"
+                                    }
+                                    """))),
+
+            @ApiResponse(
+                    responseCode = "403",
+                    description = "- `FORBIDDEN`: ADMIN, HQ_MANAGER가 아닌 경우",
+                    content = @Content(
+                            mediaType = JSON,
+                            schema = @Schema(implementation = ErrorResponse.class),
+                            examples = @ExampleObject(name = "FORBIDDEN", value = """
+                                    {
+                                        "code": "FORBIDDEN",
+                                        "message": "접근 권한이 없습니다.",
+                                        "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47"
+                                    }
+                                    """))),
+
+            @ApiResponse(
+                    responseCode = "404",
+                    description = """
+                            - `WAREHOUSE_NOT_FOUND`: 해당 코드의 창고가 없는 경우
+                            - `ITEM_NOT_FOUND`: 해당 SKU의 부품이 없는 경우
+                            """,
+                    content = @Content(
+                            mediaType = JSON,
+                            schema = @Schema(implementation = ErrorResponse.class),
+                            examples = {
+                                    @ExampleObject(name = "WAREHOUSE_NOT_FOUND", value = """
+                                    {
+                                        "code": "WAREHOUSE_NOT_FOUND",
+                                        "message": "창고를 찾을 수 없습니다.",
+                                        "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47"
+                                    }
+                                    """),
+                                    @ExampleObject(name = "ITEM_NOT_FOUND", value = """
+                                    {
+                                        "code": "ITEM_NOT_FOUND",
+                                        "message": "부품을 찾을 수 없습니다.",
+                                        "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47"
+                                    }
+                                    """)
+                            }))
+    })
+    StockResponse updateThresholds(
+            @Parameter(description = "사용자 역할. Gateway가 전달함", example = "HQ_MANAGER") String role,
+            @Parameter(description = "부품 SKU", example = "ENG-OIL-5W30-1L") String sku,
+            @Parameter(description = "창고 코드", example = "WH-HQ-001") String warehouseCode,
+            StockThresholdRequest request);
 }

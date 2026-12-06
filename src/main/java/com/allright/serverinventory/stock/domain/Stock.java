@@ -45,6 +45,17 @@ public class Stock {
         return currentQuantity - reservedQuantity;
     }
 
+    // 보낸 필드만 반영. 안전재고와 과잉 기준의 선후 관계는 Service에서 검증함
+    public void changeThresholds(boolean overrideProvided, Integer override,
+                                 boolean excessProvided, Integer excess) {
+        if (overrideProvided) {
+            this.safetyStockOverride = override;
+        }
+        if (excessProvided) {
+            this.excessThreshold = excess;
+        }
+    }
+
     public void increase(int quantity, OffsetDateTime at) {
         this.currentQuantity += quantity;
         this.lastMovedAt = at;
