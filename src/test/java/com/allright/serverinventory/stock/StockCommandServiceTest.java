@@ -2,6 +2,7 @@ package com.allright.serverinventory.stock;
 
 import com.allright.serverinventory.global.exception.BusinessException;
 import com.allright.serverinventory.global.exception.CommonErrorCode;
+import com.allright.serverinventory.item.client.ItemClient;
 import com.allright.serverinventory.stock.domain.MovementType;
 import com.allright.serverinventory.stock.domain.SourceType;
 import com.allright.serverinventory.stock.domain.Stock;
@@ -62,6 +63,7 @@ class StockCommandServiceTest {
     @Mock StockRepository stockRepository;
     @Mock StockMovementRepository movementRepository;
     @Mock StockCommandRepository commandRepository;
+    @Mock ItemClient itemClient;
 
     @Captor ArgumentCaptor<List<StockMovement>> movementsCaptor;
     @Captor ArgumentCaptor<String> hashCaptor;
@@ -72,7 +74,7 @@ class StockCommandServiceTest {
     @BeforeEach
     void setUp() {
         service = new StockCommandService(
-                warehouseRepository, stockRepository, movementRepository, commandRepository, clock);
+                warehouseRepository, stockRepository, movementRepository, commandRepository, clock, itemClient);
     }
 
     // ---------- 준비 도우미 ----------
