@@ -8,6 +8,7 @@ import com.allright.serverinventory.stock.domain.StockStatus;
 import com.allright.serverinventory.stock.dto.StockSearchCondition;
 import com.allright.serverinventory.stock.dto.StockSort;
 import com.allright.serverinventory.stock.controller.StockController;
+import com.allright.serverinventory.stock.service.StockCommandService;
 import com.allright.serverinventory.stock.service.StockQueryService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -15,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
@@ -23,6 +25,7 @@ import java.util.List;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -34,12 +37,14 @@ class StockControllerTest {
 
     @Mock
     StockQueryService stockQueryService;
+    @Mock
+    StockCommandService stockCommandService;
 
     MockMvc mockMvc;
 
     @BeforeEach
     void setUp() {
-        mockMvc = MockMvcBuilders.standaloneSetup(new StockController(stockQueryService))
+        mockMvc = MockMvcBuilders.standaloneSetup(new StockController(stockQueryService, stockCommandService))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();
     }
@@ -158,5 +163,36 @@ class StockControllerTest {
                 .andExpect(status().isOk());
 
         verify(stockQueryService).getStock("ITEMS", "WH-HQ-001", HQ);
+    }
+
+    static final String THRESHOLDS = "/api/v1/inventory/stocks/ENG-OIL-5W30-1L/WH-HQ-001/thresholds";
+
+    @Test
+    @DisplayName("기준 설정: 음수 값은 400 VALIDATION_ERROR이고 서비스를 호출하지 않는다")
+    void rejectsNegativeValue() throws Exception {
+        mockMvc.perform(patch(THRESHOLDS)
+                        .header(AuthHeaders.ROLE, "HQ_MANAGER")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"safetyStockOverride\":-1}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+
+        verifyNoInteractions(stockCommandService);
+    }
+
+    @Test
+    @DisplayName("기준 설정: 역할 헤더가 없으면 401, ADMIN과 HQ_MANAGER 외는 403")
+    void requiresWarehouseManagerRole() throws Exception {
+        mockMvc.perform(patch(THRESHOLDS)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"excessThreshold\":100}"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
+
+        mockMvc.perform(patch(THRESHOLDS).header(AuthHeaders.ROLE, "BRANCH_MANAGER")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"excessThreshold\":100}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+
+        verifyNoInteractions(stockCommandService);
     }
 }
