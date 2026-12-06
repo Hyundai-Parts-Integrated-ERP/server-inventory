@@ -1,6 +1,7 @@
 package com.allright.serverinventory.stock.controller;
 
 import com.allright.serverinventory.global.auth.AuthHeaders;
+import com.allright.serverinventory.global.auth.RoleGuard;
 import com.allright.serverinventory.global.auth.Tenancy;
 import com.allright.serverinventory.global.response.PageQuery;
 import com.allright.serverinventory.global.response.PageResponse;
@@ -54,5 +55,28 @@ public class StockMovementController implements StockMovementControllerDocs {
             @RequestHeader(value = AuthHeaders.TENANCY_CODE, required = false) String tenancyCode,
             @PathVariable Long id) {
         return stockMovementQueryService.getMovement(id, Tenancy.of(tenancyType, tenancyCode));
+    }
+
+    @Override
+    @GetMapping("/me")
+    public PageResponse<StockMovementResponse> getMyMovements(
+            @RequestHeader(value = AuthHeaders.EMPLOYEE_NUMBER, required = false) String employeeNumber,
+            @RequestHeader(value = AuthHeaders.ROLE, required = false) String role,
+            @RequestHeader(value = AuthHeaders.TENANCY_TYPE, required = false) String tenancyType,
+            @RequestHeader(value = AuthHeaders.TENANCY_CODE, required = false) String tenancyCode,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String sku,
+            @RequestParam(required = false) List<MovementType> types,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        RoleGuard.requireBranchMember(role);
+        Tenancy tenancy = Tenancy.of(tenancyType, tenancyCode);
+        return stockMovementQueryService.getMyMovements(
+                new StockMovementSearchCondition(keyword, sku, null, types, null, from, to),
+                employeeNumber,
+                PageQuery.of(page, size),
+                tenancy);
     }
 }

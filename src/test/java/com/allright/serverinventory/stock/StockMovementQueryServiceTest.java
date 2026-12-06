@@ -40,6 +40,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -88,6 +89,12 @@ class StockMovementQueryServiceTest {
         return service.getMovements(
                 new StockMovementSearchCondition(null, null, null, null, null, from, to),
                 StockMovementSort.parse(null), new PageQuery(0, size), tenancy);
+    }
+
+    private PageResponse<StockMovementResponse> myList(String employeeNumber, Tenancy tenancy) {
+        return service.getMyMovements(
+                new StockMovementSearchCondition(null, null, null, null, null, null, null, null),
+                employeeNumber, new PageQuery(0, 20), tenancy);
     }
 
     private void givenPage(Page<StockMovement> page) {
@@ -276,5 +283,47 @@ class StockMovementQueryServiceTest {
 
         assertThat(response.itemName()).isNull();
         assertThat(response.quantity()).isEqualTo(-30);
+    }
+
+    @Test
+    @DisplayName("내 이력: 로그인 사번을 처리자 조건으로 조회한다")
+    void getMyMovements_addsPerformer() {
+        givenPage(Page.empty(PageRequest.of(0, 20)));
+
+        try (MockedStatic<StockMovementSpecs> specs = mockStatic(StockMovementSpecs.class)) {
+            specs.when(() -> StockMovementSpecs.matches(any(), any(), any(), any()))
+                    .thenReturn((Specification<StockMovement>) (root, query, cb) -> null);
+
+            myList("BR002", HQ);
+
+            specs.verify(() -> StockMovementSpecs.matches(
+                    eq(new StockMovementSearchCondition(null, null, null, null, null, null, null, "BR002")),
+                    any(), any(), any()));
+        }
+    }
+
+    @Test
+    @DisplayName("내 이력: 지점은 자기 지점 창고로 제한해 조회한다")
+    void getMyMovements_limitsToOwnBranch() {
+        givenPage(Page.empty(PageRequest.of(0, 20)));
+
+        try (MockedStatic<StockMovementSpecs> specs = mockStatic(StockMovementSpecs.class)) {
+            specs.when(() -> StockMovementSpecs.matches(any(), any(), any(), any()))
+                    .thenReturn((Specification<StockMovement>) (root, query, cb) -> null);
+
+            myList("BR002", new Tenancy("BRANCH", BR_WH));
+
+            specs.verify(() -> StockMovementSpecs.matches(any(), eq(Set.of(BR_WH)), any(), any()));
+        }
+    }
+
+    @Test
+    @DisplayName("내 이력: 사번이 없거나 비어 있으면 UNAUTHENTICATED이다")
+    void getMyMovements_blankEmployee_unauthenticated() {
+        for (String employeeNumber : Arrays.asList(null, "", "  ")) {
+            assertErrorCode(() -> myList(employeeNumber, HQ), CommonErrorCode.UNAUTHENTICATED);
+        }
+
+        verifyNoInteractions(movementRepository);
     }
 }

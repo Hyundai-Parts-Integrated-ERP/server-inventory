@@ -41,6 +41,9 @@ public final class StockMovementSpecs {
             if (StringUtils.hasText(condition.sourceNo())) {
                 predicates.add(cb.equal(root.get("sourceNo"), condition.sourceNo()));
             }
+            if (StringUtils.hasText(condition.performedBy())) {
+                predicates.add(cb.equal(root.get("performedBy"), condition.performedBy()));
+            }
             return cb.and(predicates.toArray(Predicate[]::new));
         };
     }

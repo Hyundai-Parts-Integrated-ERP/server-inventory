@@ -12,6 +12,7 @@ import com.allright.serverinventory.stock.domain.Stock;
 import com.allright.serverinventory.stock.domain.StockMovement;
 import com.allright.serverinventory.stock.dto.StockMovementResponse;
 import com.allright.serverinventory.stock.dto.StockMovementSearchCondition;
+import com.allright.serverinventory.stock.dto.StockMovementSort;
 import com.allright.serverinventory.stock.exception.StockErrorCode;
 import com.allright.serverinventory.stock.repository.StockMovementRepository;
 import com.allright.serverinventory.stock.repository.StockMovementSpecs;
@@ -108,5 +109,17 @@ public class StockMovementQueryService {
 
         ItemInfo item = itemClient.lookup(List.of(movement.getSku())).get(movement.getSku());
         return StockMovementResponse.of(movement, warehouse, item);
+    }
+
+    public PageResponse<StockMovementResponse> getMyMovements(
+            StockMovementSearchCondition condition,
+            String employeeNumber,
+            PageQuery pageQuery,
+            Tenancy tenancy) {
+        if (employeeNumber == null || employeeNumber.isBlank()) {
+            throw new BusinessException(CommonErrorCode.UNAUTHENTICATED);
+        }
+        return getMovements(condition.forPerformer(employeeNumber),
+                StockMovementSort.parse(null), pageQuery, tenancy);
     }
 }
