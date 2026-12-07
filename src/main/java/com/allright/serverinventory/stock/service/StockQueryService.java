@@ -146,6 +146,14 @@ public class StockQueryService {
                 adjustments);
     }
 
+    public StockSummaryResponse getInternalSummary(String branchCode) {
+        Tenancy tenancy = (branchCode == null || branchCode.isBlank())
+                ? new Tenancy("HQ", "HQ")
+                : new Tenancy("BRANCH", branchCode.trim());
+
+        return getSummary(null, tenancy);
+    }
+
     public MobileSummaryResponse getMobileSummary(Tenancy tenancy) {
         // 역할은 지점 직원인데 소속이 지점이 아니면 본사 창고가 보이므로 막음
         if (!tenancy.isBranch()) {

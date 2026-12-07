@@ -1,10 +1,7 @@
 package com.allright.serverinventory.stock.controller;
 
 import com.allright.serverinventory.stock.controller.docs.InternalStockControllerDocs;
-import com.allright.serverinventory.stock.dto.StockAvailabilityRequest;
-import com.allright.serverinventory.stock.dto.StockAvailabilityResponse;
-import com.allright.serverinventory.stock.dto.StockCommandRequest;
-import com.allright.serverinventory.stock.dto.StockCommandResponse;
+import com.allright.serverinventory.stock.dto.*;
 import com.allright.serverinventory.stock.service.StockCommandService;
 import com.allright.serverinventory.stock.service.StockQueryService;
 import jakarta.validation.Valid;
@@ -41,5 +38,11 @@ public class InternalStockController implements InternalStockControllerDocs {
     @PostMapping("/availability")
     public StockAvailabilityResponse getAvailability(@Valid @RequestBody StockAvailabilityRequest request) {
         return stockQueryService.getAvailability(request);
+    }
+
+    @Override
+    @GetMapping("/summary")
+    public StockSummaryResponse getInternalSummary(@RequestParam(required = false) String branchCode) {
+        return stockQueryService.getInternalSummary(branchCode);
     }
 }
