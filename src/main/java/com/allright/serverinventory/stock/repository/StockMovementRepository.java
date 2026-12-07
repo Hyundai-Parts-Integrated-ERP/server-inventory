@@ -17,6 +17,14 @@ public interface StockMovementRepository extends JpaRepository<StockMovement, Lo
     @Query(value = "SELECT nextval('adjustment_no_seq')", nativeQuery = true)
     long nextAdjustmentNo();
 
+    // 현장 출고 번호용 순번. 시퀀스는 db/adjustment-sequence.sql로 만듦
+    @Query(value = "SELECT nextval('field_outbound_no_seq')", nativeQuery = true)
+    long nextFieldOutboundNo();
+
+    // 현장 입고 번호용 순번. 시퀀스는 db/adjustment-sequence.sql로 만듦
+    @Query(value = "SELECT nextval('field_inbound_no_seq')", nativeQuery = true)
+    long nextFieldInboundNo();
+
     long countByTypeAndWarehouseCodeInAndOccurredAtGreaterThanEqual(
             MovementType type, Collection<String> warehouseCodes, OffsetDateTime since);
 
