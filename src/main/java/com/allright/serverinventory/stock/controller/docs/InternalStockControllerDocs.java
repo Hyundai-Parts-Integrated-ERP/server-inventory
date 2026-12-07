@@ -5,6 +5,7 @@ import com.allright.serverinventory.stock.dto.StockAvailabilityRequest;
 import com.allright.serverinventory.stock.dto.StockAvailabilityResponse;
 import com.allright.serverinventory.stock.dto.StockCommandRequest;
 import com.allright.serverinventory.stock.dto.StockCommandResponse;
+import com.allright.serverinventory.stock.dto.StockSummaryResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -282,4 +283,24 @@ public interface InternalStockControllerDocs {
                                     """)))
     })
     StockAvailabilityResponse getAvailability(StockAvailabilityRequest request);
+
+    @Operation(summary = "재고 KPI",
+            description = """
+            Sales 대시보드 집계용 재고 KPI 4개를 조회함
+            - `branchCode`가 없거나 비어 있으면 전체 창고를 집계함
+            - `branchCode`가 있으면 해당 코드의 지점 창고만 집계함
+            - 본사 창고 코드나 없는 코드는 에러 없이 모든 값이 0임
+            - 계산 기준은 재고 화면의 KPI와 같음. 재고 부족(LOW)과 재고 없음(OUT)은 따로 셈
+            """)
+    @ApiResponses({
+            @ApiResponse(
+                    responseCode = "200",
+                    description = "조회 성공",
+                    content = @Content(
+                            mediaType = JSON,
+                            schema = @Schema(implementation = StockSummaryResponse.class)))
+    })
+    StockSummaryResponse getInternalSummary(
+            @Parameter(description = "지점 창고 코드. 생략하면 전체 창고 집계", example = "WH-BR-001")
+            String branchCode);
 }
