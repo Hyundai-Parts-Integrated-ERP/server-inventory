@@ -68,7 +68,8 @@ class StockListQueryServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new StockQueryService(warehouseRepository, stockRepository, itemClient, movementRepository, clock);
+        service = new StockQueryService(warehouseRepository, stockRepository, itemClient, movementRepository,
+                branchCode -> 0, clock);
         when(warehouseRepository.findAll()).thenReturn(List.of(
                 Warehouse.of(HQ_WH, "서울 창고", WarehouseType.HQ, "서울", null, true),
                 Warehouse.of(BR_WH, "서울 강남지점", WarehouseType.BRANCH, "서울", HQ_WH, true),

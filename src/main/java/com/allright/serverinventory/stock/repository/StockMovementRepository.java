@@ -30,4 +30,7 @@ public interface StockMovementRepository extends JpaRepository<StockMovement, Lo
 
     List<StockMovement> findTop5BySkuAndWarehouseCodeInOrderByOccurredAtDescIdDesc(
             String sku, Collection<String> warehouseCodes);
+
+    List<StockMovement> findTop5ByWarehouseCodeInOrderByOccurredAtDescIdDesc(
+            Collection<String> warehouseCodes);
 }
