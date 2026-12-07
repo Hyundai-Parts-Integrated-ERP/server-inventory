@@ -1,5 +1,6 @@
 package com.allright.serverinventory.stock.service;
 
+import com.allright.serverinventory.global.auth.Tenancy;
 import com.allright.serverinventory.global.exception.BusinessException;
 import com.allright.serverinventory.global.exception.CommonErrorCode;
 import com.allright.serverinventory.global.exception.ErrorResponse;
@@ -22,7 +23,6 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.OffsetDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.*;
 
 import static com.allright.serverinventory.stock.domain.MovementType.INBOUND;
@@ -159,14 +159,151 @@ public class StockCommandService {
         // version 증가를 응답에 담기 위해 바로 반영
         Stock saved = stockRepository.saveAndFlush(stock);
 
-        String sourceNo = "ADJ-" + now.toLocalDate().format(DateTimeFormatter.BASIC_ISO_DATE)
-                + "-" + key.toString().substring(0, 8).toUpperCase();
+        // 번호는 시퀀스에서 받으므로 실패한 요청이 있으면 빈 번호가 생길 수 있음
+        String sourceNo = "ADJ-%d-%04d".formatted(now.getYear(), movementRepository.nextAdjustmentNo());
         StockMovement movement = movementRepository.save(StockMovement.ofAdjustment(
                 commandId, request.sku(), request.warehouseCode(), delta,
                 saved.getCurrentQuantity(), sourceNo, request.reasonCode(), request.memo(),
                 employeeNumber, now));
 
         return adjustmentResponseOf(saved, movement, warehouse, item);
+    }
+
+    @Transactional
+    public FieldStockResponse fieldOutbound(String idempotencyKey, String employeeNumber,
+                                            Tenancy tenancy, FieldOutboundRequest request) {
+        UUID key = parseIdempotencyKey(idempotencyKey);
+        if (request.usageReason() == UsageReason.OTHER && (request.memo() == null || request.memo().isBlank())) {
+            throw new BusinessException(CommonErrorCode.VALIDATION_ERROR, List.of(
+                    new ErrorResponse.FieldViolation("memo", "사용 사유가 기타이면 메모가 필요합니다.")));
+        }
+
+        FieldTarget target = findFieldTarget(request.warehouseCode(), request.sku(), tenancy);
+        Warehouse warehouse = target.warehouse();
+        ItemInfo item = target.item();
+
+        String commandId = "FIELD_OUTBOUND:" + key;
+        OffsetDateTime now = OffsetDateTime.now(clock);
+        String hash = sha256(String.join("|", "FIELD_OUTBOUND",
+                request.sku(), request.warehouseCode(), String.valueOf(request.quantity()),
+                request.usageReason().name(), String.valueOf(request.workOrderNo()),
+                String.valueOf(request.memo()), employeeNumber));
+
+        // 이미 처리된 키면 재처리 없이 이전 이력을 반환 (재고는 현재 값)
+        if (commandRepository.insertIfAbsent(commandId, hash, now) == 0) {
+            StockCommand existing = commandRepository.findById(commandId)
+                    .orElseThrow(() -> new BusinessException(CommonErrorCode.CONCURRENT_MODIFICATION));
+            if (!existing.getRequestHash().equals(hash)) {
+                throw new BusinessException(IDEMPOTENCY_KEY_REUSED);
+            }
+            StockMovement movement = movementRepository.findByCommandIdOrderByIdAsc(commandId).stream()
+                    .findFirst()
+                    .orElseThrow(() -> new BusinessException(CommonErrorCode.CONCURRENT_MODIFICATION));
+            Stock stock = stockRepository.findBySkuAndWarehouseCode(request.sku(), request.warehouseCode())
+                    .orElseThrow(() -> new BusinessException(CommonErrorCode.CONCURRENT_MODIFICATION));
+            return fieldResponseOf(stock, movement, warehouse, item);
+        }
+
+        if (!warehouse.isActive()) {
+            throw new BusinessException(INACTIVE_WAREHOUSE);
+        }
+        if (!item.active()) {
+            throw new BusinessException(INACTIVE_ITEM);
+        }
+
+        // 재고 행이 없으면 출고할 수량이 없는 것이므로 부족으로 처리
+        Stock stock = stockRepository.findForUpdate(request.sku(), request.warehouseCode())
+                .orElseThrow(() -> new BusinessException(INSUFFICIENT_STOCK));
+        stock.decrease(request.quantity(), now);
+
+        // version 증가를 응답에 담기 위해 바로 반영
+        Stock saved = stockRepository.saveAndFlush(stock);
+
+        String sourceNo = "FO-%d-%04d".formatted(now.getYear(), movementRepository.nextFieldOutboundNo());
+        StockMovement movement = movementRepository.save(StockMovement.ofField(
+                commandId, request.sku(), request.warehouseCode(), OUTBOUND, -request.quantity(),
+                saved.getCurrentQuantity(), SourceType.FIELD_OUTBOUND, sourceNo,
+                request.usageReason().name(), request.memo(), employeeNumber, now));
+
+        return fieldResponseOf(saved, movement, warehouse, item);
+    }
+
+    @Transactional
+    public FieldStockResponse fieldInbound(String idempotencyKey, String employeeNumber,
+                                           Tenancy tenancy, FieldInboundRequest request) {
+        UUID key = parseIdempotencyKey(idempotencyKey);
+
+        FieldTarget target = findFieldTarget(request.warehouseCode(), request.sku(), tenancy);
+        Warehouse warehouse = target.warehouse();
+        ItemInfo item = target.item();
+
+        String commandId = "FIELD_INBOUND:" + key;
+        OffsetDateTime now = OffsetDateTime.now(clock);
+        String hash = sha256(String.join("|", "FIELD_INBOUND",
+                request.sku(), request.warehouseCode(), String.valueOf(request.quantity()),
+                request.reasonCode().name(), String.valueOf(request.memo()), employeeNumber));
+
+        // 이미 처리된 키면 재처리 없이 이전 이력을 반환 (재고는 현재 값)
+        if (commandRepository.insertIfAbsent(commandId, hash, now) == 0) {
+            StockCommand existing = commandRepository.findById(commandId)
+                    .orElseThrow(() -> new BusinessException(CommonErrorCode.CONCURRENT_MODIFICATION));
+            if (!existing.getRequestHash().equals(hash)) {
+                throw new BusinessException(IDEMPOTENCY_KEY_REUSED);
+            }
+            StockMovement movement = movementRepository.findByCommandIdOrderByIdAsc(commandId).stream()
+                    .findFirst()
+                    .orElseThrow(() -> new BusinessException(CommonErrorCode.CONCURRENT_MODIFICATION));
+            Stock stock = stockRepository.findBySkuAndWarehouseCode(request.sku(), request.warehouseCode())
+                    .orElseThrow(() -> new BusinessException(CommonErrorCode.CONCURRENT_MODIFICATION));
+            return fieldResponseOf(stock, movement, warehouse, item);
+        }
+
+        if (!warehouse.isActive()) {
+            throw new BusinessException(INACTIVE_WAREHOUSE);
+        }
+        if (!item.active()) {
+            throw new BusinessException(INACTIVE_ITEM);
+        }
+
+        // 행이 없으면 수량 0으로 만든 뒤 잠금. 실패하면 롤백되어 행도 명령 기록도 남지 않음
+        stockRepository.insertIfAbsent(request.sku(), request.warehouseCode());
+        Stock stock = stockRepository.findForUpdate(request.sku(), request.warehouseCode())
+                .orElseThrow(() -> new BusinessException(CommonErrorCode.CONCURRENT_MODIFICATION));
+        stock.increase(request.quantity(), now);
+
+        // version 증가를 응답에 담기 위해 바로 반영
+        Stock saved = stockRepository.saveAndFlush(stock);
+
+        String sourceNo = "FI-%d-%04d".formatted(now.getYear(), movementRepository.nextFieldInboundNo());
+        StockMovement movement = movementRepository.save(StockMovement.ofField(
+                commandId, request.sku(), request.warehouseCode(), INBOUND, request.quantity(),
+                saved.getCurrentQuantity(), SourceType.FIELD_INBOUND, sourceNo,
+                request.reasonCode().name(), request.memo(), employeeNumber, now));
+
+        return fieldResponseOf(saved, movement, warehouse, item);
+    }
+
+    private FieldStockResponse fieldResponseOf(Stock stock, StockMovement movement, Warehouse warehouse, ItemInfo item) {
+        int safetyStock = stock.getSafetyStockOverride() != null
+                ? stock.getSafetyStockOverride()
+                : item.safetyStock();
+        return new FieldStockResponse(
+                StockResponse.of(stock, warehouse, item, safetyStock),
+                StockMovementResponse.of(movement, warehouse, item));
+    }
+
+    private record FieldTarget(Warehouse warehouse, ItemInfo item) {}
+
+    // 소속 밖 창고는 없는 창고와 같게 404 반환
+    private FieldTarget findFieldTarget(String warehouseCode, String sku, Tenancy tenancy) {
+        Warehouse warehouse = warehouseRepository.findByCode(warehouseCode)
+                .filter(w -> w.isVisibleTo(tenancy))
+                .orElseThrow(() -> new BusinessException(WAREHOUSE_NOT_FOUND));
+        ItemInfo item = itemClient.lookup(List.of(sku)).get(sku);
+        if (item == null) {
+            throw new BusinessException(ITEM_NOT_FOUND);
+        }
+        return new FieldTarget(warehouse, item);
     }
 
     private UUID parseIdempotencyKey(String value) {

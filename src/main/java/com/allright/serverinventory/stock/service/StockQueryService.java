@@ -2,12 +2,15 @@ package com.allright.serverinventory.stock.service;
 
 import com.allright.serverinventory.global.auth.Tenancy;
 import com.allright.serverinventory.global.exception.BusinessException;
+import com.allright.serverinventory.global.exception.CommonErrorCode;
 import com.allright.serverinventory.global.response.PageQuery;
 import com.allright.serverinventory.global.response.PageResponse;
 import com.allright.serverinventory.item.client.ItemClient;
 import com.allright.serverinventory.item.client.ItemInfo;
+import com.allright.serverinventory.sales.client.SalesClient;
 import com.allright.serverinventory.stock.domain.MovementType;
 import com.allright.serverinventory.stock.domain.Stock;
+import com.allright.serverinventory.stock.domain.StockMovement;
 import com.allright.serverinventory.stock.domain.StockStatus;
 import com.allright.serverinventory.stock.dto.*;
 import com.allright.serverinventory.stock.repository.StockMovementRepository;
@@ -37,6 +40,7 @@ public class StockQueryService {
     private final StockRepository stockRepository;
     private final ItemClient itemClient;
     private final StockMovementRepository movementRepository;
+    private final SalesClient salesClient;
     private final Clock clock;
 
     public StockAvailabilityResponse getAvailability(StockAvailabilityRequest request) {
@@ -140,6 +144,46 @@ public class StockQueryService {
                 countSku(stocks, StockStatus.LOW),
                 countSku(stocks, StockStatus.OUT),
                 adjustments);
+    }
+
+    public StockSummaryResponse getInternalSummary(String branchCode) {
+        Tenancy tenancy = (branchCode == null || branchCode.isBlank())
+                ? new Tenancy("HQ", "HQ")
+                : new Tenancy("BRANCH", branchCode.trim());
+
+        return getSummary(null, tenancy);
+    }
+
+    public MobileSummaryResponse getMobileSummary(Tenancy tenancy) {
+        // 역할은 지점 직원인데 소속이 지점이 아니면 본사 창고가 보이므로 막음
+        if (!tenancy.isBranch()) {
+            throw new BusinessException(CommonErrorCode.FORBIDDEN);
+        }
+        Map<String, Warehouse> warehouses = visibleWarehouses(null, tenancy);
+
+        int lowStockSkuCount = countSku(findStocks(warehouses, null), StockStatus.LOW);
+
+        List<StockMovement> movements = warehouses.isEmpty()
+                ? List.of()
+                : movementRepository.findTop5ByWarehouseCodeInOrderByOccurredAtDescIdDesc(warehouses.keySet());
+        Map<String, ItemInfo> items = itemClient.lookup(
+                movements.stream().map(StockMovement::getSku).distinct().toList());
+        List<MobileSummaryResponse.RecentMovement> recentMovements = movements.stream()
+                .map(m -> MobileSummaryResponse.RecentMovement.of(
+                        m, items.containsKey(m.getSku()) ? items.get(m.getSku()).name() : null))
+                .toList();
+
+        // Sales 장애가 전체 실패로 번지지 않게 이 값만 null로 내려줌
+        Integer awaitingReceiptCount = null;
+        List<String> unavailableServices = new ArrayList<>();
+        try {
+            awaitingReceiptCount = salesClient.countAwaitingReceipt(tenancy.code());
+        } catch (RuntimeException e) {
+            unavailableServices.add("SALES");
+        }
+
+        return new MobileSummaryResponse(
+                awaitingReceiptCount, lowStockSkuCount, recentMovements, unavailableServices);
     }
 
     // 재고와 최근 이동을 같은 시점에서 읽는다 (READ COMMITTED는 조회마다 시점이 달라짐)

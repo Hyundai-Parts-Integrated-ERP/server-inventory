@@ -20,20 +20,29 @@ public final class StockMovementCsvWriter {
         for (StockMovementResponse row : rows) {
             csv.append(String.join(",",
                             row.occurredAt().atZoneSameInstant(zone).format(TIME),
-                            escape(row.sku()),
-                            escape(row.itemName()),
-                            escape(row.unit()),
-                            escape(row.warehouseName()),
+                            text(row.sku()),
+                            text(row.itemName()),
+                            text(row.unit()),
+                            text(row.warehouseName()),
                             row.type().name(),
                             String.valueOf(row.quantity()),
                             String.valueOf(row.balanceAfter()),
                             row.sourceType().name(),
-                            escape(row.sourceNo()),
+                            text(row.sourceNo()),
                             // 처리자 이름은 User 서비스 연동 전까지 없으므로 사번으로 대체
-                            escape(row.performedByName() != null ? row.performedByName() : row.performedBy())))
+                            text(row.performedByName() != null ? row.performedByName() : row.performedBy())))
                     .append(NEW_LINE);
         }
         return csv.toString();
+    }
+
+    // 엑셀이 수식으로 실행하지 않도록 =, +, -, @, 탭, 줄바꿈으로 시작하는 텍스트 앞에 작은따옴표를 붙임
+    // 숫자 열(수량, 잔량)은 음수가 정상 값이므로 이 처리를 거치지 않음
+    private static String text(String value) {
+        if (value != null && !value.isEmpty() && "=+-@\t\r\n".indexOf(value.charAt(0)) >= 0) {
+            return escape("'" + value);
+        }
+        return escape(value);
     }
 
     // 쉼표, 큰따옴표, 줄바꿈이 있으면 큰따옴표로 감싸고 안의 큰따옴표는 두 개로 씀

@@ -101,4 +101,26 @@ public class StockMovement {
                 .recordedAt(at)
                 .build();
     }
+
+    public static StockMovement ofField(String commandId, String sku, String warehouseCode,
+                                        MovementType type, int signedQuantity, int balanceAfter,
+                                        SourceType sourceType, String sourceNo,
+                                        String reasonCode, String memo,
+                                        String performedBy, OffsetDateTime at) {
+        return StockMovement.builder()
+                .commandId(commandId)
+                .sku(sku)
+                .warehouseCode(warehouseCode)
+                .type(type)
+                .quantity(signedQuantity)
+                .balanceAfter(balanceAfter)
+                .sourceType(sourceType)
+                .sourceNo(sourceNo)
+                .reasonCode(reasonCode)
+                .memo(memo)
+                .performedBy(performedBy)
+                .occurredAt(at)
+                .recordedAt(at)
+                .build();
+    }
 }

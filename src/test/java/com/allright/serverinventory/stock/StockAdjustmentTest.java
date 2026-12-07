@@ -102,6 +102,10 @@ class StockAdjustmentTest {
         return count == null ? 0 : count;
     }
 
+    private long sequenceOf(String sourceNo) {
+        return Long.parseLong(sourceNo.substring(sourceNo.lastIndexOf('-') + 1));
+    }
+
     private int currentQuantity() {
         return stockRepository.findBySkuAndWarehouseCode(SKU, wh).orElseThrow().getCurrentQuantity();
     }
@@ -122,7 +126,7 @@ class StockAdjustmentTest {
         assertThat(currentQuantity()).isEqualTo(15);
         assertThat(response.movement().type()).isEqualTo(MovementType.ADJUST);
         assertThat(response.movement().sourceType()).isEqualTo(SourceType.ADJUSTMENT);
-        assertThat(response.movement().sourceNo()).startsWith("ADJ-");
+        assertThat(response.movement().sourceNo()).matches("ADJ-\\d{4}-\\d{4,}");
         assertThat(response.movement().quantity()).isEqualTo(5);
         assertThat(response.movement().balanceAfter()).isEqualTo(15);
         assertThat(response.movement().reasonCode()).isEqualTo("PHYSICAL_COUNT");
@@ -174,6 +178,19 @@ class StockAdjustmentTest {
 
         assertThat(movementCount()).isZero();
         assertThat(currentQuantity()).isEqualTo(10);
+    }
+
+    @Test
+    @DisplayName("조정 번호는 ADJ-연도-순번 형식이고 조정할 때마다 커진다")
+    void sourceNo_isSequentialAndIncreasing() {
+        StockTestSupport.newStock(stockRepository, SKU, wh, 10, 0);
+
+        String first = adjust(AdjustmentType.INCREASE, 1).movement().sourceNo();
+        String second = adjust(AdjustmentType.INCREASE, 1).movement().sourceNo();
+
+        assertThat(first).matches("ADJ-\\d{4}-\\d{4,}");
+        assertThat(second).matches("ADJ-\\d{4}-\\d{4,}");
+        assertThat(sequenceOf(second)).isGreaterThan(sequenceOf(first));
     }
 
     @Test

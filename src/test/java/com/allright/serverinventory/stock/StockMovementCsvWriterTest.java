@@ -73,4 +73,28 @@ class StockMovementCsvWriterTest {
         assertThat(write(row("2026-11-24T06:20:00Z", "이름", "SO-1", "박철수"))).endsWith(",박철수\r\n");
         assertThat(write(row("2026-11-24T06:20:00Z", "이름", "SO-1", null))).endsWith(",HQ002\r\n");
     }
+
+    @Test
+    @DisplayName("CSV 작성: =, +, -, @로 시작하는 텍스트는 앞에 작은따옴표를 붙여 수식 실행을 막는다")
+    void formulaPrefix_isNeutralized() {
+        String csv = write(row("2026-11-24T06:20:00Z", "=SUM(A1)", "@cmd", "+박철수"));
+
+        assertThat(csv).contains(",'=SUM(A1),EA,");
+        assertThat(csv).contains(",'@cmd,");
+        assertThat(csv).endsWith(",'+박철수\r\n");
+    }
+
+    @Test
+    @DisplayName("CSV 작성: 수식 방지는 텍스트 열에만 적용하고 음수 수량은 그대로 쓴다")
+    void formulaPrefix_notAppliedToNumbers() {
+        assertThat(write(row("2026-11-24T06:20:00Z", "이름", "SO-1", null)))
+                .contains(",OUTBOUND,-30,245,");
+    }
+
+    @Test
+    @DisplayName("CSV 작성: 수식 문자로 시작하면서 쉼표가 있는 텍스트는 작은따옴표를 붙이고 큰따옴표로 감싼다")
+    void formulaPrefix_withComma() {
+        assertThat(write(row("2026-11-24T06:20:00Z", "-1,2", "SO-1", null)))
+                .contains(",\"'-1,2\",EA,");
+    }
 }
