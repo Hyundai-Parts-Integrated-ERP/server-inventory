@@ -61,7 +61,7 @@ class StockItemDetailServiceTest {
     @BeforeEach
     void setUp() {
         service = new StockQueryService(warehouseRepository, stockRepository, itemClient,
-                movementRepository, Clock.systemUTC());
+                movementRepository, branchCode -> 0, Clock.systemUTC());
     }
 
     private void givenWarehouses() {
