@@ -10,6 +10,8 @@ import org.springframework.http.HttpStatus;
 public enum StockErrorCode implements ErrorCode {
     INSUFFICIENT_STOCK(
             HttpStatus.CONFLICT, "INSUFFICIENT_STOCK", "가용 재고가 부족합니다."),
+    INSUFFICIENT_RESERVED_STOCK(
+            HttpStatus.CONFLICT, "INSUFFICIENT_RESERVED_STOCK", "예약 재고가 부족합니다."),
     IDEMPOTENCY_KEY_REUSED(
             HttpStatus.CONFLICT, "IDEMPOTENCY_KEY_REUSED", "같은 명령 ID로 다른 요청이 들어왔습니다."),
     STOCK_COMMAND_NOT_COMMITTED(
