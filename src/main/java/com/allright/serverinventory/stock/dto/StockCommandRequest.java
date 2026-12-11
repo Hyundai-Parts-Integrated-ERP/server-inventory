@@ -7,10 +7,10 @@ import jakarta.validation.constraints.*;
 
 import java.util.List;
 
-@Schema(description = "재고 증가, 차감 요청. 같은 `commandId`로 재시도해도 재고는 한 번만 반영됨")
+@Schema(description = "재고 증가, 차감, 예약, 해제, 예약분 출고 요청. 같은 `commandId`로 재시도해도 재고는 한 번만 반영됨")
 public record StockCommandRequest(
         @Schema(description = """
-                멱등성 키. 호출 측이 `{kind}:{문서번호}` 형식으로 만듦 (kind: PO_RECEIPT, SO_SHIPMENT, SO_RECEIPT)
+                멱등성 키. 호출 측이 `{kind}:{문서번호}` 형식으로 만듦 (kind: PO_RECEIPT, SO_SHIPMENT, SO_RECEIPT, SO_RESERVE, SO_RELEASE)
                 - 같은 문서에는 항상 같은 값이어야 함 (시간, UUID 사용 금지)
                 - 같은 값과 같은 본문이면 이전 결과를 반환하고, 본문이 다르면 409를 반환함""",
                 example = "SO_SHIPMENT:SO-2026-0001", maxLength = 100,

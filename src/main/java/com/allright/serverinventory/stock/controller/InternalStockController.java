@@ -45,4 +45,22 @@ public class InternalStockController implements InternalStockControllerDocs {
     public StockSummaryResponse getInternalSummary(@RequestParam(required = false) String branchCode) {
         return stockQueryService.getInternalSummary(branchCode);
     }
+
+    @Override
+    @PostMapping("/reserve")
+    public StockReservationResponse reserve(@Valid @RequestBody StockCommandRequest request) {
+        return stockCommandService.reserve(request);
+    }
+
+    @Override
+    @PostMapping("/release")
+    public StockReservationResponse release(@Valid @RequestBody StockCommandRequest request) {
+        return stockCommandService.release(request);
+    }
+
+    @Override
+    @PostMapping("/ship-reserved")
+    public StockCommandResponse shipReserved(@Valid @RequestBody StockCommandRequest request) {
+        return stockCommandService.shipReserved(request);
+    }
 }
