@@ -9,6 +9,7 @@ public record WarehouseInternalResponse(
         @Schema(description = "창고 코드", example = "WH-BR-001")
         String code,
 
+        @Schema(description = "창고 이름", example = "서울 강남지점")
         String name,
 
         @Schema(description = "창고 유형 (HQ: 본사 창고, BRANCH: 지점)", example = "BRANCH")
