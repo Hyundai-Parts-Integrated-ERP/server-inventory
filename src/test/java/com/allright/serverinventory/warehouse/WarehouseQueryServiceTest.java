@@ -131,6 +131,7 @@ class WarehouseQueryServiceTest {
         WarehouseInternalResponse result = service.getInternalWarehouse("BR-002");
 
         assertThat(result.code()).isEqualTo("BR-002");
+        assertThat(result.name()).isEqualTo("폐쇄 지점");
         assertThat(result.type()).isEqualTo(WarehouseType.BRANCH);
         assertThat(result.supplyWarehouseCode()).isEqualTo("HQ-001");
         assertThat(result.active()).isFalse();
