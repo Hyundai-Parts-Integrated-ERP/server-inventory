@@ -5,6 +5,7 @@ import com.allright.serverinventory.stock.dto.StockAvailabilityRequest;
 import com.allright.serverinventory.stock.dto.StockAvailabilityResponse;
 import com.allright.serverinventory.stock.dto.StockCommandRequest;
 import com.allright.serverinventory.stock.dto.StockCommandResponse;
+import com.allright.serverinventory.stock.dto.StockReservationResponse;
 import com.allright.serverinventory.stock.dto.StockSummaryResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -194,7 +195,8 @@ public interface InternalStockControllerDocs {
             description = """
             `commandId`의 재고 반영이 커밋되었는지 확인하고 그때의 결과를 반환함
             - 호출 측이 타임아웃 등으로 응답을 받지 못했을 때 사용함
-            - 200이면 이미 반영된 것이며 증가, 차감 응답과 같은 내용임
+            - 200이면 이미 반영된 것이며 증가, 차감, 예약분 출고 응답과 같은 내용임
+            - 예약, 해제 명령은 이동 이력이 없어 `movementIds`, `stocks`가 빈 목록이며 반영 여부만 확인함
             - 404이면 아직 반영되지 않은 것이며 같은 `commandId`와 본문으로 다시 요청해도 안전함
             """)
     @ApiResponses({
@@ -303,4 +305,270 @@ public interface InternalStockControllerDocs {
     StockSummaryResponse getInternalSummary(
             @Parameter(description = "지점 창고 코드. 생략하면 전체 창고 집계", example = "WH-BR-001")
             String branchCode);
+
+    @Operation(summary = "재고 예약",
+            description = """
+            가용 재고(현재고 - 예약 재고)를 확인한 뒤 예약 재고를 늘림
+            - 발주 승인 시 사용하며 `commandId`는 `SO_RESERVE:{발주번호}` 형식임
+            - 현재고는 바뀌지 않고 이동 이력도 남기지 않음
+            - 라인 하나라도 부족하면 아무것도 예약하지 않고 409를 반환함
+            - 부족한 라인은 `errors[]`에 모두 담김. `field`는 `SKU@창고코드`, `reason`은 `가용 N, 요청 M` 형식임
+            - 재고 행이 없는 SKU는 가용 0으로 처리함
+            - 같은 SKU, 창고 라인은 합산해서 처리함
+            - `commandId`와 본문이 같은 재요청은 다시 예약하지 않고 현재 재고 상태를 200으로 반환함
+            """)
+    @ApiResponses({
+            @ApiResponse(
+                    responseCode = "200",
+                    description = "예약 성공. 이미 처리된 명령이면 현재 재고 상태임",
+                    content = @Content(
+                            mediaType = JSON,
+                            schema = @Schema(implementation = StockReservationResponse.class))),
+
+            @ApiResponse(
+                    responseCode = "400",
+                    description = """
+                            - `VALIDATION_ERROR`: 필수 값이 없거나 수량, 길이가 범위를 벗어난 경우
+                            - `INACTIVE_WAREHOUSE`: 비활성 창고가 포함된 경우
+                            """,
+                    content = @Content(
+                            mediaType = JSON,
+                            schema = @Schema(implementation = ErrorResponse.class),
+                            examples = {
+                                    @ExampleObject(name = "VALIDATION_ERROR", value = """
+                                            {
+                                                "code": "VALIDATION_ERROR",
+                                                "message": "입력값을 확인해 주세요.",
+                                                "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47",
+                                                "errors": [
+                                                    { "field": "lines[0].quantity", "reason": "0보다 커야 합니다" }
+                                                ]
+                                            }
+                                            """),
+                                    @ExampleObject(name = "INACTIVE_WAREHOUSE", value = """
+                                            {
+                                                "code": "INACTIVE_WAREHOUSE",
+                                                "message": "비활성 창고입니다.",
+                                                "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47"
+                                            }
+                                            """)
+                            })),
+
+            @ApiResponse(
+                    responseCode = "404",
+                    description = """
+                            - `WAREHOUSE_NOT_FOUND`: 존재하지 않는 창고가 포함된 경우
+                            """,
+                    content = @Content(
+                            mediaType = JSON,
+                            schema = @Schema(implementation = ErrorResponse.class),
+                            examples = {
+                                    @ExampleObject(name = "WAREHOUSE_NOT_FOUND", value = """
+                                            {
+                                                "code": "WAREHOUSE_NOT_FOUND",
+                                                "message": "창고를 찾을 수 없습니다.",
+                                                "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47"
+                                            }
+                                            """)
+                            })),
+
+            @ApiResponse(
+                    responseCode = "409",
+                    description = """
+                            - `INSUFFICIENT_STOCK`: 가용 재고가 부족한 라인이 있는 경우
+                            - `IDEMPOTENCY_KEY_REUSED`: 같은 `commandId`로 다른 본문을 보낸 경우
+                            """,
+                    content = @Content(
+                            mediaType = JSON,
+                            schema = @Schema(implementation = ErrorResponse.class),
+                            examples = {
+                                    @ExampleObject(name = "INSUFFICIENT_STOCK", value = """
+                                            {
+                                                "code": "INSUFFICIENT_STOCK",
+                                                "message": "가용 재고가 부족합니다.",
+                                                "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47",
+                                                "errors": [
+                                                    { "field": "ENG-OIL-5W30-1L@WH-HQ-001", "reason": "가용 245, 요청 300" }
+                                                ]
+                                            }
+                                            """),
+                                    @ExampleObject(name = "IDEMPOTENCY_KEY_REUSED", value = """
+                                            {
+                                                "code": "IDEMPOTENCY_KEY_REUSED",
+                                                "message": "같은 명령 ID로 다른 요청이 들어왔습니다.",
+                                                "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47"
+                                            }
+                                            """)
+                            }))
+    })
+    StockReservationResponse reserve(StockCommandRequest request);
+
+    @Operation(summary = "재고 예약 해제",
+            description = """
+            예약 재고를 줄여 가용 재고로 되돌림
+            - 승인된 발주를 취소할 때 사용하며 `commandId`는 `SO_RELEASE:{발주번호}` 형식임
+            - 현재고는 바뀌지 않고 이동 이력도 남기지 않음
+            - 라인 하나라도 예약 재고보다 많으면 아무것도 해제하지 않고 409를 반환함
+            - 부족한 라인은 `errors[]`에 모두 담김. `field`는 `SKU@창고코드`, `reason`은 `예약 N, 요청 M` 형식임
+            - 재고 행이 없는 SKU는 예약 0으로 처리함
+            - 같은 SKU, 창고 라인은 합산해서 처리함
+            - 비활성 창고의 예약도 해제할 수 있음
+            - `commandId`와 본문이 같은 재요청은 다시 해제하지 않고 현재 재고 상태를 200으로 반환함
+            """)
+    @ApiResponses({
+            @ApiResponse(
+                    responseCode = "200",
+                    description = "해제 성공. 이미 처리된 명령이면 현재 재고 상태임",
+                    content = @Content(
+                            mediaType = JSON,
+                            schema = @Schema(implementation = StockReservationResponse.class))),
+
+            @ApiResponse(
+                    responseCode = "400",
+                    description = """
+                            - `VALIDATION_ERROR`: 필수 값이 없거나 수량, 길이가 범위를 벗어난 경우
+                            """,
+                    content = @Content(
+                            mediaType = JSON,
+                            schema = @Schema(implementation = ErrorResponse.class),
+                            examples = {
+                                    @ExampleObject(name = "VALIDATION_ERROR", value = """
+                                            {
+                                                "code": "VALIDATION_ERROR",
+                                                "message": "입력값을 확인해 주세요.",
+                                                "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47",
+                                                "errors": [
+                                                    { "field": "lines[0].quantity", "reason": "0보다 커야 합니다" }
+                                                ]
+                                            }
+                                            """)
+                            })),
+
+            @ApiResponse(
+                    responseCode = "409",
+                    description = """
+                            - `INSUFFICIENT_RESERVED_STOCK`: 예약 재고보다 많이 해제하는 라인이 있는 경우
+                            - `IDEMPOTENCY_KEY_REUSED`: 같은 `commandId`로 다른 본문을 보낸 경우
+                            """,
+                    content = @Content(
+                            mediaType = JSON,
+                            schema = @Schema(implementation = ErrorResponse.class),
+                            examples = {
+                                    @ExampleObject(name = "INSUFFICIENT_RESERVED_STOCK", value = """
+                                            {
+                                                "code": "INSUFFICIENT_RESERVED_STOCK",
+                                                "message": "예약 재고가 부족합니다.",
+                                                "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47",
+                                                "errors": [
+                                                    { "field": "ENG-OIL-5W30-1L@WH-HQ-001", "reason": "예약 10, 요청 20" }
+                                                ]
+                                            }
+                                            """),
+                                    @ExampleObject(name = "IDEMPOTENCY_KEY_REUSED", value = """
+                                            {
+                                                "code": "IDEMPOTENCY_KEY_REUSED",
+                                                "message": "같은 명령 ID로 다른 요청이 들어왔습니다.",
+                                                "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47"
+                                            }
+                                            """)
+                            }))
+    })
+    StockReservationResponse release(StockCommandRequest request);
+
+    @Operation(summary = "예약분 출고",
+            description = """
+            예약해 둔 재고를 출고해 현재고와 예약 재고를 함께 줄이고 OUTBOUND 이력을 남김
+            - 지점 입고 확인 시 사용하며 `commandId`는 `SO_SHIPMENT:{발주번호}` 형식임
+            - 지점 창고의 재고 증가는 이 API가 하지 않으므로 이어서 재고 증가 API를 호출해야 함
+            - 예약 재고나 현재고가 부족한 라인이 하나라도 있으면 아무것도 출고하지 않고 409를 반환함
+            - 부족한 라인은 `errors[]`에 모두 담김. `field`는 `SKU@창고코드`, `reason`은 `예약 N, 현재고 M, 요청 Q` 형식임
+            - 재고 행이 없는 SKU는 예약과 현재고를 0으로 처리함
+            - 같은 SKU, 창고 라인은 합산해서 처리함
+            - `commandId`와 본문이 같은 재요청은 다시 출고하지 않고 이전 결과를 200으로 반환함
+            """)
+    @ApiResponses({
+            @ApiResponse(
+                    responseCode = "200",
+                    description = "출고 성공. 이미 처리된 명령이면 이전 결과임",
+                    content = @Content(
+                            mediaType = JSON,
+                            schema = @Schema(implementation = StockCommandResponse.class))),
+
+            @ApiResponse(
+                    responseCode = "400",
+                    description = """
+                            - `VALIDATION_ERROR`: 필수 값이 없거나 수량, 길이가 범위를 벗어난 경우
+                            - `INACTIVE_WAREHOUSE`: 비활성 창고가 포함된 경우
+                            """,
+                    content = @Content(
+                            mediaType = JSON,
+                            schema = @Schema(implementation = ErrorResponse.class),
+                            examples = {
+                                    @ExampleObject(name = "VALIDATION_ERROR", value = """
+                                            {
+                                                "code": "VALIDATION_ERROR",
+                                                "message": "입력값을 확인해 주세요.",
+                                                "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47",
+                                                "errors": [
+                                                    { "field": "lines[0].quantity", "reason": "0보다 커야 합니다" }
+                                                ]
+                                            }
+                                            """),
+                                    @ExampleObject(name = "INACTIVE_WAREHOUSE", value = """
+                                            {
+                                                "code": "INACTIVE_WAREHOUSE",
+                                                "message": "비활성 창고입니다.",
+                                                "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47"
+                                            }
+                                            """)
+                            })),
+
+            @ApiResponse(
+                    responseCode = "404",
+                    description = """
+                            - `WAREHOUSE_NOT_FOUND`: 존재하지 않는 창고가 포함된 경우
+                            """,
+                    content = @Content(
+                            mediaType = JSON,
+                            schema = @Schema(implementation = ErrorResponse.class),
+                            examples = {
+                                    @ExampleObject(name = "WAREHOUSE_NOT_FOUND", value = """
+                                            {
+                                                "code": "WAREHOUSE_NOT_FOUND",
+                                                "message": "창고를 찾을 수 없습니다.",
+                                                "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47"
+                                            }
+                                            """)
+                            })),
+
+            @ApiResponse(
+                    responseCode = "409",
+                    description = """
+                            - `INSUFFICIENT_RESERVED_STOCK`: 예약 재고나 현재고가 부족한 라인이 있는 경우
+                            - `IDEMPOTENCY_KEY_REUSED`: 같은 `commandId`로 다른 본문을 보낸 경우
+                            """,
+                    content = @Content(
+                            mediaType = JSON,
+                            schema = @Schema(implementation = ErrorResponse.class),
+                            examples = {
+                                    @ExampleObject(name = "INSUFFICIENT_RESERVED_STOCK", value = """
+                                            {
+                                                "code": "INSUFFICIENT_RESERVED_STOCK",
+                                                "message": "예약 재고가 부족합니다.",
+                                                "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47",
+                                                "errors": [
+                                                    { "field": "ENG-OIL-5W30-1L@WH-HQ-001", "reason": "예약 10, 현재고 245, 요청 20" }
+                                                ]
+                                            }
+                                            """),
+                                    @ExampleObject(name = "IDEMPOTENCY_KEY_REUSED", value = """
+                                            {
+                                                "code": "IDEMPOTENCY_KEY_REUSED",
+                                                "message": "같은 명령 ID로 다른 요청이 들어왔습니다.",
+                                                "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47"
+                                            }
+                                            """)
+                            }))
+    })
+    StockCommandResponse shipReserved(StockCommandRequest request);
 }

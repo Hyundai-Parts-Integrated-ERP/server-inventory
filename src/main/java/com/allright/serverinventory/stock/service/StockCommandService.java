@@ -8,7 +8,6 @@ import com.allright.serverinventory.item.client.ItemClient;
 import com.allright.serverinventory.item.client.ItemInfo;
 import com.allright.serverinventory.stock.domain.*;
 import com.allright.serverinventory.stock.dto.*;
-import com.allright.serverinventory.stock.exception.StockErrorCode;
 import com.allright.serverinventory.stock.repository.StockCommandRepository;
 import com.allright.serverinventory.stock.repository.StockMovementRepository;
 import com.allright.serverinventory.stock.repository.StockRepository;
@@ -245,11 +244,9 @@ public class StockCommandService {
 
         // 이미 처리된 키면 재처리 없이 이전 이력을 반환 (재고는 현재 값)
         if (commandRepository.insertIfAbsent(commandId, hash, now) == 0) {
-            StockCommand existing = commandRepository.findById(commandId)
-                    .orElseThrow(() -> new BusinessException(CommonErrorCode.CONCURRENT_MODIFICATION));
-            if (!existing.getRequestHash().equals(hash)) {
-                throw new BusinessException(IDEMPOTENCY_KEY_REUSED);
-            }
+            // 이미 처리된 명령과 본문이 같은지 확인
+            verifySameRequest(commandId, hash);
+
             StockMovement movement = movementRepository.findByCommandIdOrderByIdAsc(commandId).stream()
                     .findFirst()
                     .orElseThrow(() -> new BusinessException(CommonErrorCode.CONCURRENT_MODIFICATION));
@@ -281,6 +278,112 @@ public class StockCommandService {
                 request.reasonCode().name(), request.memo(), employeeNumber, now));
 
         return fieldResponseOf(saved, movement, warehouse, item);
+    }
+
+    @Transactional
+    public StockReservationResponse reserve(StockCommandRequest request) {
+        // 같은 SKU, 창고 라인은 합치고, 항상 같은 순서로 잠가 데드락을 막음
+        Map<Key, Integer> lines = mergeLines(request);
+
+        String hash = hashOf(request, "RESERVE", lines);
+
+        // 이미 처리된 명령이면 다시 예약하지 않고 현재 재고 상태를 반환
+        if (commandRepository.insertIfAbsent(request.commandId(), hash, OffsetDateTime.now(clock)) == 0) {
+            return replayReservation(request.commandId(), hash, lines);
+        }
+
+        lines.keySet().stream().map(Key::warehouseCode).distinct().forEach(this::validateWarehouse);
+
+        Map<Key, Stock> stocks = lockStocks(lines);
+
+        // 부족한 라인을 전부 모아서 한 번에 알리고, 하나라도 부족하면 아무것도 반영하지 않음
+        validateAvailable(lines, stocks);
+
+        lines.forEach((key, quantity) -> stocks.get(key).reserve(quantity));
+
+        return new StockReservationResponse(stocks.values().stream()
+                .map(StockReservationResponse.StockView::from)
+                .toList());
+    }
+
+    @Transactional
+    public StockReservationResponse release(StockCommandRequest request) {
+        // 같은 SKU, 창고 라인은 합치고, 항상 같은 순서로 잠가 데드락을 막음
+        Map<Key, Integer> lines = mergeLines(request);
+        String hash = hashOf(request, "RELEASE", lines);
+
+        if (commandRepository.insertIfAbsent(request.commandId(), hash, OffsetDateTime.now(clock)) == 0) {
+            return replayReservation(request.commandId(), hash, lines);
+        }
+
+        // 취소는 비활성 창고에서도 가능해야 하므로 창고 상태는 검사하지 않음
+        Map<Key, Stock> stocks = lockStocks(lines);
+
+        List<ErrorResponse.FieldViolation> shortages = new ArrayList<>();
+        lines.forEach((key, quantity) -> {
+            Stock stock = stocks.get(key);
+            int reserved = (stock == null) ? 0 : stock.getReservedQuantity();
+            if (reserved < quantity) {
+                shortages.add(new ErrorResponse.FieldViolation(
+                        key.sku() + "@" + key.warehouseCode(),
+                        "예약 " + reserved + ", 요청 " + quantity));
+            }
+        });
+        if (!shortages.isEmpty()) {
+            throw new BusinessException(INSUFFICIENT_RESERVED_STOCK, shortages);
+        }
+
+        lines.forEach((key, quantity) -> stocks.get(key).release(quantity));
+
+        return new StockReservationResponse(stocks.values().stream()
+                .map(StockReservationResponse.StockView::from)
+                .toList());
+    }
+
+    @Transactional
+    public StockCommandResponse shipReserved(StockCommandRequest request) {
+        Map<Key, Integer> lines = mergeLines(request);
+        OffsetDateTime now = OffsetDateTime.now(clock);
+        String hash = hashOf(request, "SHIP_RESERVED", lines);
+
+        // 이미 처리된 명령이면 다시 출고하지 않고 저장된 이력으로 이전 응답을 반환
+        if (commandRepository.insertIfAbsent(request.commandId(), hash, now) == 0) {
+            // 이미 처리된 명령과 본문이 같은지 확인
+            verifySameRequest(request.commandId(), hash);
+            return responseOf(request.commandId());
+        }
+
+        lines.keySet().stream().map(Key::warehouseCode).distinct().forEach(this::validateWarehouse);
+
+        Map<Key, Stock> stocks = lockStocks(lines);
+
+        // 재고 조정으로 현재고가 예약보다 적어질 수 있어 둘 다 검사
+        List<ErrorResponse.FieldViolation> shortages = new ArrayList<>();
+        lines.forEach((key, quantity) -> {
+            Stock stock = stocks.get(key);
+            int reserved = (stock == null) ? 0 : stock.getReservedQuantity();
+            int current = (stock == null) ? 0 : stock.getCurrentQuantity();
+            if (reserved < quantity || current < quantity) {
+                shortages.add(new ErrorResponse.FieldViolation(
+                        key.sku() + "@" + key.warehouseCode(),
+                        "예약 " + reserved + ", 현재고 " + current + ", 요청 " + quantity));
+            }
+        });
+        if (!shortages.isEmpty()) {
+            throw new BusinessException(INSUFFICIENT_RESERVED_STOCK, shortages);
+        }
+
+        List<StockMovement> movements = new ArrayList<>();
+        lines.forEach((key, quantity) -> {
+            Stock stock = stocks.get(key);
+            stock.shipReserved(quantity, now);
+            movements.add(StockMovement.ofCommand(
+                    request.commandId(), key.sku(), key.warehouseCode(), OUTBOUND, -quantity,
+                    stock.getCurrentQuantity(), request.sourceType(), request.sourceNo(),
+                    request.performedBy(), now));
+        });
+
+        return StockCommandResponse.from(movementRepository.saveAll(movements));
     }
 
     private FieldStockResponse fieldResponseOf(Stock stock, StockMovement movement, Warehouse warehouse, ItemInfo item) {
@@ -354,23 +457,14 @@ public class StockCommandService {
     }
 
     private StockCommandResponse apply(StockCommandRequest request, Direction direction) {
-        // 같은 SKU·창고 라인은 합치고, 항상 같은 순서로 잠궈 데드락을 막음
-        Map<Key, Integer> lines = new TreeMap<>(
-                Comparator.comparing(Key::sku).thenComparing(Key::warehouseCode));
-        for (StockCommandRequest.Line line : request.lines()) {
-            lines.merge(new Key(line.sku(), line.warehouseCode()), line.quantity(), Integer::sum);
-        }
+        Map<Key, Integer> lines = mergeLines(request);
 
         OffsetDateTime now = OffsetDateTime.now(clock);
-        String hash = hashOf(request, direction, lines);
+        String hash = hashOf(request, direction.name(), lines);
 
         // 이미 처리된 명령이면 재처리 없이 이전 결과를 반환
         if (commandRepository.insertIfAbsent(request.commandId(), hash, now) == 0) {
-            StockCommand existing = commandRepository.findById(request.commandId())
-                    .orElseThrow(() -> new BusinessException(CommonErrorCode.CONCURRENT_MODIFICATION));
-            if (!existing.getRequestHash().equals(hash)) { // 이미 처리된 명령이지만, 본문이 다른 경우 멱등성 에러
-                throw new BusinessException(StockErrorCode.IDEMPOTENCY_KEY_REUSED);
-            }
+            verifySameRequest(request.commandId(), hash);
             return responseOf(request.commandId());
         }
 
@@ -385,21 +479,9 @@ public class StockCommandService {
             stocks.put(key, stockRepository.findForUpdate(key.sku(), key.warehouseCode()).orElse(null));
         }
 
-        // 차감이면 부족한 라인을 전부 모아서 한 번에 알림
         if (direction == Direction.DECREASE) {
-            List<ErrorResponse.FieldViolation> shortages = new ArrayList<>();
-            lines.forEach((key, quantity) -> {
-                Stock stock = stocks.get(key);
-                int available = (stock == null) ? 0 : stock.availableQuantity();
-                if (available < quantity) {
-                    shortages.add(new ErrorResponse.FieldViolation(
-                            key.sku() + "@" + key.warehouseCode(),
-                            "가용 " + available + ", 요청 " + quantity));
-                }
-            });
-            if (!shortages.isEmpty()) {
-                throw new BusinessException(INSUFFICIENT_STOCK, shortages);
-            }
+            // 부족한 라인을 전부 모아서 한 번에 알리고, 하나라도 부족하면 아무것도 반영하지 않음
+            validateAvailable(lines, stocks);
         }
 
         // 반영 + 이력 생성
@@ -426,6 +508,63 @@ public class StockCommandService {
         return StockCommandResponse.from(movementRepository.saveAll(movements));
     }
 
+    // 같은 SKU, 창고 라인은 합치고, 항상 같은 순서로 잠가 데드락을 막음
+    private Map<Key, Integer> mergeLines(StockCommandRequest request) {
+        Map<Key, Integer> lines = new TreeMap<>(
+                Comparator.comparing(Key::sku).thenComparing(Key::warehouseCode));
+        for (StockCommandRequest.Line line : request.lines()) {
+            lines.merge(new Key(line.sku(), line.warehouseCode()), line.quantity(), Integer::sum);
+        }
+        return lines;
+    }
+
+    // 부족한 라인을 전부 모아서 한 번에 알리고, 하나라도 부족하면 아무것도 반영하지 않음
+    private void validateAvailable(Map<Key, Integer> lines, Map<Key, Stock> stocks) {
+        List<ErrorResponse.FieldViolation> shortages = new ArrayList<>();
+        lines.forEach((key, quantity) -> {
+            Stock stock = stocks.get(key);
+            int available = (stock == null) ? 0 : stock.availableQuantity();
+            if (available < quantity) {
+                shortages.add(new ErrorResponse.FieldViolation(
+                        key.sku() + "@" + key.warehouseCode(),
+                        "가용 " + available + ", 요청 " + quantity));
+            }
+        });
+        if (!shortages.isEmpty()) {
+            throw new BusinessException(INSUFFICIENT_STOCK, shortages);
+        }
+    }
+
+    // 이미 처리된 예약/해제 명령은 본문을 비교한 뒤 현재 재고 상태를 반환
+    private StockReservationResponse replayReservation(String commandId, String hash, Map<Key, Integer> lines) {
+        // 이미 처리된 명령과 본문이 같은지 확인
+        verifySameRequest(commandId, hash);
+
+        return new StockReservationResponse(lines.keySet().stream()
+                .map(key -> stockRepository.findBySkuAndWarehouseCode(key.sku(), key.warehouseCode())
+                        .orElseThrow(() -> new BusinessException(CommonErrorCode.CONCURRENT_MODIFICATION)))
+                .map(StockReservationResponse.StockView::from)
+                .toList());
+    }
+
+    // 정렬된 순서로 재고 행을 잠금. 행이 없으면 값이 null
+    private Map<Key, Stock> lockStocks(Map<Key, Integer> lines) {
+        Map<Key, Stock> stocks = new LinkedHashMap<>();
+        for (Key key : lines.keySet()) {
+            stocks.put(key, stockRepository.findForUpdate(key.sku(), key.warehouseCode()).orElse(null));
+        }
+        return stocks;
+    }
+
+    // 이미 처리된 명령과 본문이 같은지 확인
+    private void verifySameRequest(String commandId, String hash) {
+        StockCommand existing = commandRepository.findById(commandId)
+                .orElseThrow(() -> new BusinessException(CommonErrorCode.CONCURRENT_MODIFICATION));
+        if (!existing.getRequestHash().equals(hash)) {
+            throw new BusinessException(IDEMPOTENCY_KEY_REUSED);
+        }
+    }
+
     private void validateWarehouse(String code) {
         Warehouse warehouse = warehouseRepository.findByCode(code)
                 .orElseThrow(() -> new BusinessException(WAREHOUSE_NOT_FOUND));
@@ -438,9 +577,9 @@ public class StockCommandService {
         return StockCommandResponse.from(movementRepository.findByCommandIdOrderByIdAsc(commandId));
     }
 
-    private String hashOf(StockCommandRequest request, Direction direction, Map<Key, Integer> lines) {
+    private String hashOf(StockCommandRequest request, String operation, Map<Key, Integer> lines) {
         StringBuilder sb = new StringBuilder()
-                .append(direction).append('|')
+                .append(operation).append('|')
                 .append(request.sourceType()).append('|')
                 .append(request.sourceNo()).append('|')
                 .append(request.performedBy());

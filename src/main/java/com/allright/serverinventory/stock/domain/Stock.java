@@ -70,6 +70,11 @@ public class Stock {
         this.lastMovedAt = at;
     }
 
+    // 실물은 움직이지 않으므로 lastMovedAt은 바꾸지 않음
+    public void reserve(int quantity) {
+        this.reservedQuantity += quantity;
+    }
+
     // 증감량을 부호 있게 받아 반영. 결과가 0보다 작으면 거부함
     public void adjust(int delta, OffsetDateTime at) {
         if (currentQuantity + delta < 0) {
@@ -87,5 +92,15 @@ public class Stock {
                 .reservedQuantity(reserved)
                 .safetyStockOverride(safetyStockOverride)
                 .build();
+    }
+
+    public void release(int quantity) {
+        this.reservedQuantity -= quantity;
+    }
+
+    public void shipReserved(int quantity, OffsetDateTime at) {
+        this.currentQuantity -= quantity;
+        this.reservedQuantity -= quantity;
+        this.lastMovedAt = at;
     }
 }
