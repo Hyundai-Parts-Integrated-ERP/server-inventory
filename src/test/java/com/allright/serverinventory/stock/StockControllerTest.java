@@ -184,12 +184,12 @@ class StockControllerTest {
     @DisplayName("기준 설정: 역할 헤더가 없으면 401, ADMIN과 HQ_MANAGER 외는 403")
     void requiresWarehouseManagerRole() throws Exception {
         mockMvc.perform(patch(THRESHOLDS)
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"excessThreshold\":100}"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"safetyStockOverride\":100}"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
 
         mockMvc.perform(patch(THRESHOLDS).header(AuthHeaders.ROLE, "BRANCH_MANAGER")
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"excessThreshold\":100}"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"safetyStockOverride\":100}"))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("FORBIDDEN"));
 
