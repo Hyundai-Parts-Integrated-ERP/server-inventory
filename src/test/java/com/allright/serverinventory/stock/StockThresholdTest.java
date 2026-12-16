@@ -83,58 +83,20 @@ class StockThresholdTest {
     }
 
     @Test
-    @DisplayName("두 필드를 모두 생략하면 400 VALIDATION_ERROR")
+    @DisplayName("필드를 모두 생략하면 400 VALIDATION_ERROR")
     void rejectsEmptyBody() {
         assertFails(() -> update("{}"), CommonErrorCode.VALIDATION_ERROR);
     }
 
     @Test
-    @DisplayName("안전재고만 보내면 안전재고만 바뀌고 과잉 기준은 유지됨")
-    void updatesOnlyProvidedField() {
-        update("{\"safetyStockOverride\":80,\"excessThreshold\":300}");
-
-        StockResponse response = update("{\"safetyStockOverride\":90}");
-
-        assertThat(response.safetyStockOverride()).isEqualTo(90);
-        assertThat(response.excessThreshold()).isEqualTo(300);
-    }
-
-    @Test
-    @DisplayName("null을 보낸 필드는 설정이 해제됨")
+    @DisplayName("null을 보내면 설정이 해제되어 부품 기본값으로 돌아감")
     void nullClearsThreshold() {
-        update("{\"safetyStockOverride\":80,\"excessThreshold\":300}");
+        update("{\"safetyStockOverride\":80}");
 
         StockResponse response = update("{\"safetyStockOverride\":null}");
 
         assertThat(response.safetyStockOverride()).isNull();
-        assertThat(response.safetyStock()).isEqualTo(50); // 부품 기본값으로 돌아감
-        assertThat(response.excessThreshold()).isEqualTo(300);
-    }
-
-    @Test
-    @DisplayName("과잉 기준이 유효 안전재고(override)보다 작으면 400")
-    void rejectsExcessBelowOverride() {
-        assertThatThrownBy(() -> update("{\"safetyStockOverride\":80,\"excessThreshold\":70}"))
-                .isInstanceOfSatisfying(BusinessException.class, e -> {
-                    assertThat(e.getErrorCode()).isEqualTo(CommonErrorCode.VALIDATION_ERROR);
-                    assertThat(e.getErrors().get(0).field()).isEqualTo("excessThreshold");
-                });
-    }
-
-    @Test
-    @DisplayName("override가 없으면 부품 기본 안전재고와 비교함")
-    void comparesWithItemDefaultSafetyStock() {
-        assertFails(() -> update("{\"excessThreshold\":40}"), CommonErrorCode.VALIDATION_ERROR);
-
-        assertThat(update("{\"excessThreshold\":50}").excessThreshold()).isEqualTo(50); // 같으면 허용
-    }
-
-    @Test
-    @DisplayName("안전재고만 올려 기존 과잉 기준보다 커지면 400")
-    void rejectsOverrideAboveExistingExcess() {
-        update("{\"excessThreshold\":100}");
-
-        assertFails(() -> update("{\"safetyStockOverride\":150}"), CommonErrorCode.VALIDATION_ERROR);
+        assertThat(response.safetyStock()).isEqualTo(50);
     }
 
     @Test
@@ -146,14 +108,6 @@ class StockThresholdTest {
         assertThat(response.reservedQuantity()).isZero();
         assertThat(stockRepository.findBySkuAndWarehouseCode(SKU, wh))
                 .get().satisfies(s -> assertThat(s.getSafetyStockOverride()).isEqualTo(80));
-    }
-
-    @Test
-    @DisplayName("검증에 실패하면 새로 만든 재고 행도 남지 않음")
-    void rollsBackCreatedRowOnFailure() {
-        assertFails(() -> update("{\"excessThreshold\":10}"), CommonErrorCode.VALIDATION_ERROR);
-
-        assertThat(stockRepository.findBySkuAndWarehouseCode(SKU, wh)).isEmpty();
     }
 
     @Test
@@ -193,19 +147,19 @@ class StockThresholdTest {
     }
 
     @Test
-    @DisplayName("같은 재고 행을 동시에 수정해도 마지막 값이 일관되게 저장됨")
+    @DisplayName("같은 재고 행을 동시에 수정해도 순서대로 처리되어 version이 2가 됨")
     void concurrentUpdatesAreSerialized() throws Exception {
         ExecutorService executor = Executors.newFixedThreadPool(2);
         CountDownLatch start = new CountDownLatch(1);
         try {
-            // 행이 없는 상태에서 서로 다른 필드를 동시에 저장함. 잠금이 없으면 한쪽 값이 덮어써짐
+            // 행이 없는 상태에서 동시에 저장함. 잠금이 없으면 한쪽이 충돌로 실패하거나 version이 어긋남
             Future<?> a = executor.submit(() -> {
                 await(start);
                 update("{\"safetyStockOverride\":80}");
             });
             Future<?> b = executor.submit(() -> {
                 await(start);
-                update("{\"excessThreshold\":300}");
+                update("{\"safetyStockOverride\":90}");
             });
             start.countDown();
             a.get(10, TimeUnit.SECONDS);
@@ -215,8 +169,8 @@ class StockThresholdTest {
         }
 
         Stock stock = stockRepository.findBySkuAndWarehouseCode(SKU, wh).orElseThrow();
-        assertThat(stock.getSafetyStockOverride()).isEqualTo(80);
-        assertThat(stock.getExcessThreshold()).isEqualTo(300);
+        assertThat(stock.getSafetyStockOverride()).isIn(80, 90);
+        assertThat(stock.getVersion()).isEqualTo(2);
     }
 
     private static void await(CountDownLatch latch) {
