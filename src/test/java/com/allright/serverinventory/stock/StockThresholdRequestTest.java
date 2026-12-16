@@ -12,13 +12,14 @@ class StockThresholdRequestTest {
     JsonMapper mapper = JsonMapper.builder().build();
 
     @Test
-    @DisplayName("생략한 필드는 provided가 false이고, null을 보낸 필드는 true임")
+    @DisplayName("생략하면 provided가 false이고, null을 보내면 true임")
     void request_distinguishesOmittedAndNull() {
-        StockThresholdRequest request = mapper.readValue(
-                "{\"excessThreshold\":null}", StockThresholdRequest.class);
+        StockThresholdRequest omitted = mapper.readValue("{}", StockThresholdRequest.class);
+        StockThresholdRequest explicitNull = mapper.readValue(
+                "{\"safetyStockOverride\":null}", StockThresholdRequest.class);
 
-        assertThat(request.isSafetyStockOverrideProvided()).isFalse();
-        assertThat(request.isExcessThresholdProvided()).isTrue();
-        assertThat(request.getExcessThreshold()).isNull();
+        assertThat(omitted.isSafetyStockOverrideProvided()).isFalse();
+        assertThat(explicitNull.isSafetyStockOverrideProvided()).isTrue();
+        assertThat(explicitNull.getSafetyStockOverride()).isNull();
     }
 }

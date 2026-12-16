@@ -21,7 +21,7 @@ class StockSortTest {
 
     private StockResponse response(String sku, Integer safetyStock, OffsetDateTime lastMovedAt) {
         return new StockResponse(sku, null, null, null, "WH-HQ-001", "서울 창고", 1, 0, 1,
-                safetyStock, null, null, StockStatus.NORMAL, lastMovedAt, 0);
+                safetyStock, null, StockStatus.NORMAL, lastMovedAt, 0);
     }
 
     private List<String> sorted(String sort, StockResponse... responses) {

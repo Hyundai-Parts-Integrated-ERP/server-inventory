@@ -62,9 +62,9 @@ public class StockCommandService {
 
     @Transactional
     public StockResponse updateThresholds(String sku, String warehouseCode, StockThresholdRequest request) {
-        if (!request.isSafetyStockOverrideProvided() && !request.isExcessThresholdProvided()) {
+        if (!request.isSafetyStockOverrideProvided()) {
             throw new BusinessException(CommonErrorCode.VALIDATION_ERROR, List.of(
-                    new ErrorResponse.FieldViolation("body", "변경할 기준을 하나 이상 보내야 합니다.")));
+                    new ErrorResponse.FieldViolation("body", "safetyStockOverride를 보내야 합니다.")));
         }
 
         // 비활성 창고도 기준 설정은 허용
@@ -75,23 +75,16 @@ public class StockCommandService {
             throw new BusinessException(ITEM_NOT_FOUND);
         }
 
-        // 행이 없으면 수량 0으로 만든 뒤 잠금. 검증에 실패하면 롤백되어 행도 남지 않음
+        // 행이 없으면 수량 0으로 만든 뒤 잠금
         stockRepository.insertIfAbsent(sku, warehouseCode);
         Stock stock = stockRepository.findForUpdate(sku, warehouseCode)
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.CONCURRENT_MODIFICATION));
 
-        stock.changeThresholds(request.isSafetyStockOverrideProvided(),
-                request.getSafetyStockOverride(),
-                request.isExcessThresholdProvided(),
-                request.getExcessThreshold());
+        stock.changeSafetyStockOverride(request.getSafetyStockOverride());
 
         int safetyStock = stock.getSafetyStockOverride() != null
                 ? stock.getSafetyStockOverride()
                 : item.safetyStock();
-        if (stock.getExcessThreshold() != null && stock.getExcessThreshold() < safetyStock) {
-            throw new BusinessException(CommonErrorCode.VALIDATION_ERROR, List.of(
-                    new ErrorResponse.FieldViolation("excessThreshold", "과잉 기준은 안전재고 이상이어야 합니다.")));
-        }
 
         // version 증가를 응답에 담기 위해 바로 반영
         Stock saved = stockRepository.saveAndFlush(stock);
