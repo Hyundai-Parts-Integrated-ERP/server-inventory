@@ -175,7 +175,7 @@ public interface StockControllerDocs {
             - 지점 사용자가 다른 창고를 조회하면 창고가 없는 것과 같이 404를 반환함
             - 재고 행이 아직 없으면 수량 0, `version` 0으로 응답함
             - 비활성 창고의 재고도 조회 가능
-            - `status`는 현재고 기준임. 0이면 OUT, 안전재고 미만이면 LOW, 과잉 기준 초과면 EXCESS, 그 외 NORMAL
+            - `status`는 현재고 기준임. 0이면 OUT, 안전재고 미만이면 LOW, 그 외 NORMAL
             """)
     @ApiResponses({
             @ApiResponse(
@@ -233,11 +233,9 @@ public interface StockControllerDocs {
 
     @Operation(summary = "재고 기준 설정",
             description = """
-            부품 하나의 창고별 안전재고와 과잉 기준을 설정함
+            부품 하나의 창고별 안전재고를 설정함
             - ADMIN, HQ_MANAGER만 가능함
-            - 보낸 필드만 변경함. 생략하면 기존 값을 유지하고, null을 명시하면 설정을 해제함
-            - `safetyStockOverride`, `excessThreshold` 중 하나 이상 보내야 하며 값은 0 이상 정수임
-            - 변경 후 `excessThreshold`는 유효 안전재고 이상이어야 함. 유효 안전재고는 `safetyStockOverride`가 있으면 그 값, 없으면 부품 기본값임
+            - `safetyStockOverride`는 필수이며 값은 0 이상 정수임. null을 명시하면 설정을 해제하고 부품 기본값을 씀
             - 재고 행이 아직 없으면 수량 0 행을 만들어 기준만 저장함
             - 비활성 창고도 설정 가능함
             - 요청 본문에 `version`은 없으며 같은 재고 행의 동시 수정은 서버가 순서대로 처리함
@@ -255,8 +253,7 @@ public interface StockControllerDocs {
                     responseCode = "400",
                     description = """
                             - `VALIDATION_ERROR`: 값이 음수이거나 정수가 아닌 경우
-                            - `VALIDATION_ERROR`: 두 필드를 모두 생략한 경우 (`errors[].field`가 `body`)
-                            - `VALIDATION_ERROR`: 과잉 기준이 안전재고보다 작은 경우 (`errors[].field`가 `excessThreshold`)
+                            - `VALIDATION_ERROR`: `safetyStockOverride`를 생략한 경우 (`errors[].field`가 `body`)
                             """,
                     content = @Content(
                             mediaType = JSON,
@@ -272,23 +269,13 @@ public interface StockControllerDocs {
                                                 ]
                                             }
                                             """),
-                                    @ExampleObject(name = "변경할 기준 없음", value = """
+                                    @ExampleObject(name = "안전재고 생략", value = """
                                             {
                                                 "code": "VALIDATION_ERROR",
                                                 "message": "입력값을 확인해 주세요.",
                                                 "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47",
                                                 "errors": [
-                                                    { "field": "body", "reason": "변경할 기준을 하나 이상 보내야 합니다." }
-                                                ]
-                                            }
-                                            """),
-                                    @ExampleObject(name = "과잉 기준 오류", value = """
-                                            {
-                                                "code": "VALIDATION_ERROR",
-                                                "message": "입력값을 확인해 주세요.",
-                                                "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47",
-                                                "errors": [
-                                                    { "field": "excessThreshold", "reason": "과잉 기준은 안전재고 이상이어야 합니다." }
+                                                    { "field": "body", "reason": "safetyStockOverride를 보내야 합니다." }
                                                 ]
                                             }
                                             """)
