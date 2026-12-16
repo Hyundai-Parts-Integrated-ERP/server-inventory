@@ -43,9 +43,6 @@ public record StockResponse(
         @Schema(description = "창고별 안전재고 설정. 설정하지 않았으면 null임", example = "50", nullable = true)
         Integer safetyStockOverride,
 
-        @Schema(description = "과잉 기준. 설정하지 않았으면 null임", example = "300", nullable = true)
-        Integer excessThreshold,
-
         @Schema(description = "재고 상태. 현재고 기준으로 판정함", example = "NORMAL")
         StockStatus status,
 
@@ -71,8 +68,7 @@ public record StockResponse(
                 stock.availableQuantity(),
                 safetyStock,
                 stock.getSafetyStockOverride(),
-                stock.getExcessThreshold(),
-                StockStatus.of(stock.getCurrentQuantity(), safetyStock, stock.getExcessThreshold()),
+                StockStatus.of(stock.getCurrentQuantity(), safetyStock),
                 stock.getLastMovedAt(),
                 stock.getVersion()
         );
