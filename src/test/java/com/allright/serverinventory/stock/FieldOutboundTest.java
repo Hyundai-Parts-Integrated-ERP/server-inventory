@@ -9,6 +9,7 @@ import com.allright.serverinventory.stock.domain.SourceType;
 import com.allright.serverinventory.stock.domain.UsageReason;
 import com.allright.serverinventory.stock.dto.FieldOutboundRequest;
 import com.allright.serverinventory.stock.dto.FieldStockResponse;
+import com.allright.serverinventory.stock.event.StockDecreasedEvent;
 import com.allright.serverinventory.stock.exception.StockErrorCode;
 import com.allright.serverinventory.stock.repository.StockRepository;
 import com.allright.serverinventory.stock.service.StockCommandService;
@@ -37,6 +38,8 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -45,7 +48,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 // 권한, 헤더 검사는 컨트롤러 책임이라 FieldStockControllerTest에서 확인한다
 @SpringBootTest
 @Import(SeedItemClientConfig.class)
+@RecordApplicationEvents
 class FieldOutboundTest {
+
+    @Autowired
+    ApplicationEvents events;
 
     static final String SKU = "ENG-OIL-5W30-1L"; // 시드 기본 안전재고 50
     static final String INACTIVE_SKU = "ENG-OIL-15W40-4L"; // 시드에서 active=false
@@ -124,6 +131,20 @@ class FieldOutboundTest {
     private void assertFails(ThrowingCallable call, ErrorCode expected) {
         assertThatThrownBy(call).isInstanceOfSatisfying(BusinessException.class,
                 e -> assertThat(e.getErrorCode()).isEqualTo(expected));
+    }
+
+    @Test
+    @DisplayName("현장 출고하면 줄기 전후 현재고를 재고 감소 이벤트로 발행한다")
+    void fieldOutbound_publishesDecreasedEvent() {
+        StockTestSupport.newStock(stockRepository, SKU, wh, 10, 0);
+
+        FieldStockResponse response = service.fieldOutbound(newKey(), EMPLOYEE, tenancy, body(3));
+
+        assertThat(events.stream(StockDecreasedEvent.class)).singleElement().satisfies(event -> {
+            assertThat(event.performedBy()).isEqualTo(EMPLOYEE);
+            assertThat(event.lines()).containsExactly(
+                    new StockDecreasedEvent.Line(SKU, wh, 10, 7, null, response.movement().id()));
+        });
     }
 
     @Test
