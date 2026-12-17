@@ -1,5 +1,6 @@
 package com.allright.serverinventory.stock.dto;
 
+import com.allright.serverinventory.stock.domain.AdjustmentReason;
 import com.allright.serverinventory.stock.domain.AdjustmentType;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.*;
@@ -26,11 +27,9 @@ public record StockAdjustmentRequest(
                 requiredMode = Schema.RequiredMode.REQUIRED)
         @NotNull @Min(0) @Max(1_000_000) Integer quantity,
 
-        @Schema(description = "사유 코드. 영문 대문자와 밑줄만 가능", example = "PHYSICAL_COUNT", maxLength = 30,
-                requiredMode = Schema.RequiredMode.REQUIRED)
-        @NotBlank @Size(max = 30)
-        @Pattern(regexp = "^[A-Z_]+$", message = "사유 코드는 영문 대문자와 밑줄만 사용할 수 있습니다.")
-        String reasonCode,
+        @Schema(description = "사유 코드. PHYSICAL_COUNT(실사 차이), DAMAGED(파손), LOST(분실), OTHER(기타)",
+                example = "PHYSICAL_COUNT", requiredMode = Schema.RequiredMode.REQUIRED)
+        @NotNull AdjustmentReason reasonCode,
 
         @Schema(description = "메모. 이력에 기록됨", example = "11월 정기 실사", maxLength = 500, nullable = true,
                 requiredMode = Schema.RequiredMode.NOT_REQUIRED)
