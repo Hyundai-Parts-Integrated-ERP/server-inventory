@@ -3,6 +3,11 @@ spring:
     name: server-inventory
   jackson:
     time-zone: Asia/Seoul
+  http:
+    clients:
+      # 다른 서비스가 응답하지 않을 때 요청 스레드와 DB 연결이 오래 잡히지 않게 제한
+      connect-timeout: 2s
+      read-timeout: 5s
   datasource:
     url: ${DB_URL}
     username: ${DB_USERNAME}
@@ -17,3 +22,15 @@ spring:
 
 springdoc:
   paths-to-exclude: "/internal/**"
+
+services:
+  item:
+    base-url: ${ITEM_SERVICE_URL:http://localhost:8082}
+  sales:
+    base-url: ${SALES_SERVICE_URL:http://localhost:8085}
+  notification:
+    base-url: ${NOTIFICATION_SERVICE_URL:http://localhost:8086}
+
+internal:
+  # 비어 있어도 기동은 되게 둠(CI 테스트에 값이 없음). 이때 Item 호출은 401이라 503으로 응답함
+  token: ${INTERNAL_TOKEN:}

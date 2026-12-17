@@ -11,6 +11,7 @@ import com.allright.serverinventory.stock.dto.StockMovementSearchCondition;
 import com.allright.serverinventory.stock.dto.StockMovementSort;
 import com.allright.serverinventory.stock.repository.StockMovementRepository;
 import com.allright.serverinventory.stock.service.StockMovementQueryService;
+import com.allright.serverinventory.support.SeedItemClientConfig;
 import com.allright.serverinventory.warehouse.domain.Warehouse;
 import com.allright.serverinventory.warehouse.domain.WarehouseType;
 import com.allright.serverinventory.warehouse.repository.WarehouseRepository;
@@ -20,6 +21,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.time.LocalDate;
@@ -30,6 +32,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 // 실제 DB가 필요한 통합 테스트. 테스트 전용 창고의 데이터만 만들고 지운다
 @SpringBootTest
+@Import(SeedItemClientConfig.class)
 class StockMovementSearchTest {
 
     static final String WH1 = "WH-BR-TM1";

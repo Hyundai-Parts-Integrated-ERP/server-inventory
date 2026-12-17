@@ -29,8 +29,8 @@ public interface StockControllerDocs {
             재고(부품 x 창고) 목록을 조회함
             - 본사(HQ)는 모든 창고, 지점(BRANCH)은 소속 코드와 일치하는 지점 창고만 조회 가능
             - 소속 밖 창고를 `warehouseCodes`로 요청하면 에러가 아니라 결과에서 제외됨
-            - `keyword`는 SKU 부분 일치(대소문자 무시)임. 부품명 검색은 Item 서비스 연동 후 지원함
-            - `warehouseCodes`는 콤마로 여러 개를 보낼 수 있음
+            - `keyword`는 SKU 또는 부품명 부분 일치(대소문자 무시)임
+            - `warehouseCodes`, `status`는 콤마로 여러 개를 보낼 수 있음. `status`를 여러 개 보내면 그중 하나에 해당하는 재고를 조회함
             - `sort`는 `필드,asc|desc` 형식이며 필드는 `sku`, `currentQuantity`, `safetyStock`, `lastMovedAt`. 생략하면 `sku,asc`
             - 값이 없는 `safetyStock`, `lastMovedAt`은 정렬 방향과 관계없이 뒤에 옴
             - 범위를 벗어난 `page`는 빈 `content`를 반환함
@@ -72,9 +72,9 @@ public interface StockControllerDocs {
     PageResponse<StockResponse> getStocks(
             @Parameter(description = "소속 유형(HQ, BRANCH). Gateway가 전달함", example = "HQ") String tenancyType,
             @Parameter(description = "소속 코드. 본사는 HQ, 지점은 지점 창고 코드. Gateway가 전달함", example = "HQ") String tenancyCode,
-            @Parameter(description = "SKU 검색어", example = "OIL") String keyword,
+            @Parameter(description = "SKU 또는 부품명 검색어", example = "엔진오일") String keyword,
             @Parameter(description = "창고 코드 목록. 생략하면 조회 가능한 전체 창고", example = "WH-HQ-001") List<String> warehouseCodes,
-            @Parameter(description = "재고 상태", example = "LOW") StockStatus status,
+            @Parameter(description = "재고 상태 목록. 생략하면 전체 상태", example = "LOW,OUT") List<StockStatus> status,
             @Parameter(description = "페이지 번호. 0부터 시작함", example = "0") int page,
             @Parameter(description = "페이지 크기. 1~100", example = "20") int size,
             @Parameter(description = "정렬. `필드,asc|desc` 형식", example = "currentQuantity,desc") String sort);

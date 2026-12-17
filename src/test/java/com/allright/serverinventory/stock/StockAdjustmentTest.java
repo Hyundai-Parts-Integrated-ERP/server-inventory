@@ -3,6 +3,9 @@ package com.allright.serverinventory.stock;
 import com.allright.serverinventory.global.exception.BusinessException;
 import com.allright.serverinventory.global.exception.CommonErrorCode;
 import com.allright.serverinventory.global.exception.ErrorCode;
+import com.allright.serverinventory.notification.client.NotificationClient;
+import com.allright.serverinventory.notification.client.NotificationRequest;
+import com.allright.serverinventory.stock.domain.AdjustmentReason;
 import com.allright.serverinventory.stock.domain.AdjustmentType;
 import com.allright.serverinventory.stock.domain.MovementType;
 import com.allright.serverinventory.stock.domain.SourceType;
@@ -11,14 +14,17 @@ import com.allright.serverinventory.stock.dto.StockAdjustmentResponse;
 import com.allright.serverinventory.stock.exception.StockErrorCode;
 import com.allright.serverinventory.stock.repository.StockRepository;
 import com.allright.serverinventory.stock.service.StockCommandService;
+import com.allright.serverinventory.support.SeedItemClientConfig;
 import com.allright.serverinventory.warehouse.repository.WarehouseRepository;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.util.ArrayList;
@@ -30,13 +36,25 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.after;
+import static org.mockito.Mockito.timeout;
+import static org.mockito.Mockito.verify;
 
 // 실제 DB가 필요한 통합 테스트. 테스트마다 고유 창고를 만들고 끝나면 지운다
 @SpringBootTest
+@Import(SeedItemClientConfig.class)
 class StockAdjustmentTest {
+
+    // 커밋 뒤 별도 스레드에서 보내는 알림을 실제 서버 없이 확인
+    @MockitoBean
+    NotificationClient notificationClient;
 
     static final String SKU = "ENG-OIL-5W30-1L"; // 시드 기본 안전재고 50
     static final String INACTIVE_SKU = "ENG-OIL-15W40-4L"; // 시드에서 active=false
@@ -89,7 +107,7 @@ class StockAdjustmentTest {
     }
 
     private StockAdjustmentRequest body(String sku, AdjustmentType type, int quantity, Long expectedVersion) {
-        return new StockAdjustmentRequest(sku, wh, type, quantity, "PHYSICAL_COUNT", "테스트 조정", expectedVersion);
+        return new StockAdjustmentRequest(sku, wh, type, quantity, AdjustmentReason.PHYSICAL_COUNT, "테스트 조정", expectedVersion);
     }
 
     private StockAdjustmentResponse adjust(AdjustmentType type, int quantity) {
@@ -113,6 +131,34 @@ class StockAdjustmentTest {
     private void assertFails(ThrowingCallable call, ErrorCode expected) {
         assertThatThrownBy(call).isInstanceOfSatisfying(BusinessException.class,
                 e -> assertThat(e.getErrorCode()).isEqualTo(expected));
+    }
+
+    @Test
+    @DisplayName("조정으로 안전재고 미만이 되면 커밋 뒤 STOCK_LOW 알림을 보낸다")
+    void decreaseBelowSafetyStock_publishesStockLow() {
+        StockTestSupport.newStock(stockRepository, SKU, wh, 60, 0);
+
+        StockAdjustmentResponse response = adjust(AdjustmentType.DECREASE, 20);
+
+        ArgumentCaptor<NotificationRequest> request = ArgumentCaptor.forClass(NotificationRequest.class);
+        verify(notificationClient, timeout(3000)).publish(request.capture(), eq(EMPLOYEE), anyString());
+        assertThat(request.getValue().type()).isEqualTo("STOCK_LOW");
+        assertThat(request.getValue().sourceNo()).isEqualTo(SKU);
+        assertThat(request.getValue().body()).isEqualTo("엔진오일 5W-30 1L\n현재 40 EA · 안전재고 50 EA");
+        assertThat(request.getValue().recipients())
+                .isEqualTo(new NotificationRequest.Recipients(List.of("HQ_MANAGER", "HQ_STAFF"), "HQ"));
+        assertThat(request.getValue().eventId())
+                .isEqualTo("inventory:stock-low:%s:%s:%d".formatted(wh, SKU, response.movement().id()));
+    }
+
+    @Test
+    @DisplayName("실패해서 롤백된 조정은 알림을 보내지 않는다")
+    void rolledBackAdjustment_doesNotPublish() {
+        StockTestSupport.newStock(stockRepository, SKU, wh, 60, 0);
+
+        assertFails(() -> adjust(AdjustmentType.DECREASE, 61), StockErrorCode.NEGATIVE_STOCK);
+
+        verify(notificationClient, after(500).never()).publish(any(), any(), any());
     }
 
     @Test
@@ -292,7 +338,7 @@ class StockAdjustmentTest {
     @DisplayName("없는 창고는 WAREHOUSE_NOT_FOUND, 없는 부품은 ITEM_NOT_FOUND")
     void notFoundWarehouseOrItem_throwsNotFound() {
         StockAdjustmentRequest noWarehouse = new StockAdjustmentRequest(
-                SKU, "WH-NONE-999", AdjustmentType.INCREASE, 5, "PHYSICAL_COUNT", null, null);
+                SKU, "WH-NONE-999", AdjustmentType.INCREASE, 5, AdjustmentReason.PHYSICAL_COUNT, null, null);
 
         assertFails(() -> service.adjust(newKey(), EMPLOYEE, noWarehouse), StockErrorCode.WAREHOUSE_NOT_FOUND);
         assertFails(() -> service.adjust(newKey(), EMPLOYEE, body("NO-SUCH-SKU", AdjustmentType.INCREASE, 5, null)),

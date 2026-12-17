@@ -8,6 +8,7 @@ import com.allright.serverinventory.stock.domain.SourceType;
 import com.allright.serverinventory.stock.domain.Stock;
 import com.allright.serverinventory.stock.domain.StockCommand;
 import com.allright.serverinventory.stock.domain.StockMovement;
+import com.allright.serverinventory.stock.event.StockDecreasedEvent;
 import com.allright.serverinventory.stock.dto.StockCommandRequest;
 import com.allright.serverinventory.stock.dto.StockCommandResponse;
 import com.allright.serverinventory.stock.exception.StockErrorCode;
@@ -27,6 +28,7 @@ import org.mockito.Captor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.Clock;
@@ -64,6 +66,7 @@ class StockCommandServiceTest {
     @Mock StockMovementRepository movementRepository;
     @Mock StockCommandRepository commandRepository;
     @Mock ItemClient itemClient;
+    @Mock ApplicationEventPublisher eventPublisher;
 
     @Captor ArgumentCaptor<List<StockMovement>> movementsCaptor;
     @Captor ArgumentCaptor<String> hashCaptor;
@@ -74,7 +77,8 @@ class StockCommandServiceTest {
     @BeforeEach
     void setUp() {
         service = new StockCommandService(
-                warehouseRepository, stockRepository, movementRepository, commandRepository, clock, itemClient);
+                warehouseRepository, stockRepository, movementRepository, commandRepository, clock, itemClient,
+                eventPublisher);
     }
 
     // ---------- 준비 도우미 ----------
@@ -176,6 +180,38 @@ class StockCommandServiceTest {
             assertThat(m.getQuantity()).isEqualTo(-20);
             assertThat(m.getBalanceAfter()).isEqualTo(30);
         });
+    }
+
+    @Test
+    @DisplayName("차감: 줄기 전후 현재고, 기준 설정값, 이력 ID를 재고 감소 이벤트로 발행한다")
+    void decrease_publishesDecreasedEvent() {
+        givenNewCommand();
+        givenWarehouse(WH, true);
+        when(stockRepository.findForUpdate(SKU, WH)).thenReturn(Optional.of(Stock.of(SKU, WH, 50, 0, 40)));
+        givenSaveAssignsIds();
+
+        service.decrease(new StockCommandRequest("SO_SHIPMENT:9", SourceType.SALES_ORDER, "SO-9", "HQ001",
+                List.of(line(SKU, WH, 20))));
+
+        ArgumentCaptor<StockDecreasedEvent> event = ArgumentCaptor.forClass(StockDecreasedEvent.class);
+        verify(eventPublisher).publishEvent(event.capture());
+        assertThat(event.getValue().performedBy()).isEqualTo("HQ001");
+        assertThat(event.getValue().traceId()).isNotBlank();
+        assertThat(event.getValue().lines()).containsExactly(
+                new StockDecreasedEvent.Line(SKU, WH, 50, 30, 40, 101L));
+    }
+
+    @Test
+    @DisplayName("증가: 재고 감소 이벤트를 발행하지 않는다")
+    void increase_doesNotPublishEvent() {
+        givenNewCommand();
+        givenWarehouse(WH, true);
+        givenLockedStock(SKU, WH, 50, 0);
+        givenSaveAssignsIds();
+
+        service.increase(request("PO_RECEIPT:9", SourceType.PURCHASE_ORDER, line(SKU, WH, 20)));
+
+        verifyNoInteractions(eventPublisher);
     }
 
     @Test

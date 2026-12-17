@@ -12,6 +12,7 @@ import com.allright.serverinventory.stock.dto.FieldStockResponse;
 import com.allright.serverinventory.stock.exception.StockErrorCode;
 import com.allright.serverinventory.stock.repository.StockRepository;
 import com.allright.serverinventory.stock.service.StockCommandService;
+import com.allright.serverinventory.support.SeedItemClientConfig;
 import com.allright.serverinventory.warehouse.domain.Warehouse;
 import com.allright.serverinventory.warehouse.domain.WarehouseType;
 import com.allright.serverinventory.warehouse.repository.WarehouseRepository;
@@ -22,6 +23,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.time.Year;
@@ -41,6 +43,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 // 실제 DB가 필요한 통합 테스트. 테스트마다 고유 창고를 만들고 끝나면 지운다
 // 권한, 헤더 검사는 컨트롤러 책임이라 FieldStockControllerTest에서 확인한다
 @SpringBootTest
+@Import(SeedItemClientConfig.class)
 class FieldInboundTest {
 
     static final String SKU = "ENG-OIL-5W30-1L"; // 시드 기본 안전재고 50
