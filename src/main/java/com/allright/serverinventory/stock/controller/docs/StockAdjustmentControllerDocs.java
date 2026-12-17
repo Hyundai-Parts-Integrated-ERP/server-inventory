@@ -32,6 +32,8 @@ public interface StockAdjustmentControllerDocs {
             - `expectedVersion`을 보내면 현재 재고의 `version`과 같을 때만 처리하고, 다르면 409 `CONCURRENT_MODIFICATION`이므로 다시 조회한 뒤 재시도해야 함
             - 이력은 이동 유형 `ADJUST`, 원천 유형 `ADJUSTMENT`로 기록되고, 처리자는 `X-Employee-Number` 헤더의 사번임
             - 비활성 창고와 비활성 부품은 조정할 수 없음
+            - `reasonCode`는 `PHYSICAL_COUNT`(실사 차이), `DAMAGED`(파손), `LOST`(분실), `OTHER`(기타) 중 하나이며, 그 외 값은 400 `VALIDATION_ERROR`임
+            - 처리 후 현재고가 안전재고 이상에서 미만으로 내려가면, 커밋 뒤 Notification에 `STOCK_LOW` 알림을 보냄. 알림 실패는 응답에 영향 없음
             - 성공하면 응답의 `stock.version`이 1 증가함
             """)
     @ApiResponses({
