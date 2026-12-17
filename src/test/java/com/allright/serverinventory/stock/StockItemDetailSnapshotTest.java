@@ -7,6 +7,7 @@ import com.allright.serverinventory.stock.dto.StockItemDetailResponse;
 import com.allright.serverinventory.stock.repository.StockMovementRepository;
 import com.allright.serverinventory.stock.service.StockCommandService;
 import com.allright.serverinventory.stock.service.StockQueryService;
+import com.allright.serverinventory.support.SeedItemClientConfig;
 import com.allright.serverinventory.warehouse.domain.Warehouse;
 import com.allright.serverinventory.warehouse.domain.WarehouseType;
 import com.allright.serverinventory.warehouse.repository.WarehouseRepository;
@@ -16,6 +17,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
@@ -31,6 +33,7 @@ import static org.mockito.Mockito.mockingDetails;
 
 // 실제 DB가 필요한 통합 테스트 (Jenkins는 Postgres를 주입, 로컬은 SPRING_DATASOURCE_* 지정)
 @SpringBootTest
+@Import(SeedItemClientConfig.class)
 class StockItemDetailSnapshotTest {
 
     static final String WH = "WH-HQ-TS";
