@@ -33,6 +33,7 @@ public interface FieldStockControllerDocs {
             - 이력은 이동 유형 `OUTBOUND`, 원천 유형 `FIELD_OUTBOUND`, 수량은 음수로 기록되고 `sourceNo`는 `FO-{연도}-{순번}` 형식임
             - 이력의 사유 코드는 `usageReason`이고, 처리자는 `X-Employee-Number` 헤더의 사번임
             - 비활성 창고와 비활성 부품은 출고할 수 없음
+            - 처리 후 현재고가 안전재고 이상에서 미만으로 내려가면, 커밋 뒤 Notification에 `STOCK_LOW` 알림을 보냄. 알림 실패는 응답에 영향 없음
             - 성공하면 응답의 `stock.version`이 1 증가함
             """)
     @ApiResponses({

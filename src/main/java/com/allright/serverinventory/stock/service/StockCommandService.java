@@ -8,12 +8,15 @@ import com.allright.serverinventory.item.client.ItemClient;
 import com.allright.serverinventory.item.client.ItemInfo;
 import com.allright.serverinventory.stock.domain.*;
 import com.allright.serverinventory.stock.dto.*;
+import com.allright.serverinventory.stock.event.StockDecreasedEvent;
 import com.allright.serverinventory.stock.repository.StockCommandRepository;
 import com.allright.serverinventory.stock.repository.StockMovementRepository;
 import com.allright.serverinventory.stock.repository.StockRepository;
 import com.allright.serverinventory.warehouse.domain.Warehouse;
 import com.allright.serverinventory.warehouse.repository.WarehouseRepository;
 import lombok.RequiredArgsConstructor;
+import org.slf4j.MDC;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -38,6 +41,7 @@ public class StockCommandService {
     private final StockCommandRepository commandRepository;
     private final Clock clock;
     private final ItemClient itemClient;
+    private final ApplicationEventPublisher eventPublisher;
 
     private enum Direction { INCREASE, DECREASE }
     private record Key(String sku, String warehouseCode) {}
@@ -155,8 +159,11 @@ public class StockCommandService {
         String sourceNo = "ADJ-%d-%04d".formatted(now.getYear(), movementRepository.nextAdjustmentNo());
         StockMovement movement = movementRepository.save(StockMovement.ofAdjustment(
                 commandId, request.sku(), request.warehouseCode(), delta,
-                saved.getCurrentQuantity(), sourceNo, request.reasonCode(), request.memo(),
+                saved.getCurrentQuantity(), sourceNo, request.reasonCode().name(), request.memo(),
                 employeeNumber, now));
+        if (delta < 0) {
+            publishDecreased(employeeNumber, List.of(movement), Map.of(new Key(saved.getSku(), saved.getWarehouseCode()), saved));
+        }
 
         return adjustmentResponseOf(saved, movement, warehouse, item);
     }
@@ -216,6 +223,7 @@ public class StockCommandService {
                 commandId, request.sku(), request.warehouseCode(), OUTBOUND, -request.quantity(),
                 saved.getCurrentQuantity(), SourceType.FIELD_OUTBOUND, sourceNo,
                 request.usageReason().name(), request.memo(), employeeNumber, now));
+        publishDecreased(employeeNumber, List.of(movement), Map.of(new Key(saved.getSku(), saved.getWarehouseCode()), saved));
 
         return fieldResponseOf(saved, movement, warehouse, item);
     }
@@ -376,7 +384,28 @@ public class StockCommandService {
                     request.performedBy(), now));
         });
 
-        return StockCommandResponse.from(movementRepository.saveAll(movements));
+        List<StockMovement> saved = movementRepository.saveAll(movements);
+        publishDecreased(request.performedBy(), saved, stocks);
+        return StockCommandResponse.from(saved);
+    }
+
+    // 커밋 뒤 StockLowNotifier가 안전재고 미만 진입을 판단해 알림을 보냄
+    private void publishDecreased(String performedBy, List<StockMovement> movements, Map<Key, Stock> stocks) {
+        List<StockDecreasedEvent.Line> lines = movements.stream()
+                .filter(m -> m.getQuantity() < 0)
+                .map(m -> new StockDecreasedEvent.Line(
+                        m.getSku(), m.getWarehouseCode(),
+                        m.getBalanceAfter() - m.getQuantity(), m.getBalanceAfter(),
+                        stocks.get(new Key(m.getSku(), m.getWarehouseCode())).getSafetyStockOverride(),
+                        m.getId()))
+                .toList();
+        if (lines.isEmpty()) {
+            return;
+        }
+        // 알림은 다른 스레드에서 보내므로 지금 요청의 추적 ID를 담아 둠
+        String traceId = MDC.get("traceId");
+        eventPublisher.publishEvent(new StockDecreasedEvent(
+                performedBy, traceId == null || traceId.isBlank() ? UUID.randomUUID().toString() : traceId, lines));
     }
 
     private FieldStockResponse fieldResponseOf(Stock stock, StockMovement movement, Warehouse warehouse, ItemInfo item) {
@@ -433,7 +462,7 @@ public class StockCommandService {
     private String adjustmentHashOf(StockAdjustmentRequest request, String employeeNumber) {
         return sha256(String.join("|", "ADJUSTMENT",
                 request.adjustmentType().name(), request.sku(), request.warehouseCode(),
-                String.valueOf(request.quantity()), request.reasonCode(),
+                String.valueOf(request.quantity()), request.reasonCode().name(),
                 String.valueOf(request.memo()),
                 String.valueOf(request.expectedVersion()),
                 employeeNumber));
@@ -498,7 +527,11 @@ public class StockCommandService {
                     request.performedBy(), now));
         });
 
-        return StockCommandResponse.from(movementRepository.saveAll(movements));
+        List<StockMovement> saved = movementRepository.saveAll(movements);
+        if (direction == Direction.DECREASE) {
+            publishDecreased(request.performedBy(), saved, stocks);
+        }
+        return StockCommandResponse.from(saved);
     }
 
     // 같은 SKU, 창고 라인은 합치고, 항상 같은 순서로 잠가 데드락을 막음

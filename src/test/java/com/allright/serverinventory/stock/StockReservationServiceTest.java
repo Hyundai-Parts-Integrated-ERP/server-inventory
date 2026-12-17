@@ -3,6 +3,7 @@ package com.allright.serverinventory.stock;
 import com.allright.serverinventory.global.exception.BusinessException;
 import com.allright.serverinventory.item.client.ItemClient;
 import com.allright.serverinventory.stock.domain.*;
+import com.allright.serverinventory.stock.event.StockDecreasedEvent;
 import com.allright.serverinventory.stock.dto.StockCommandRequest;
 import com.allright.serverinventory.stock.dto.StockCommandResponse;
 import com.allright.serverinventory.stock.dto.StockReservationResponse;
@@ -22,6 +23,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.Clock;
@@ -62,6 +64,9 @@ class StockReservationServiceTest {
     @Mock
     ItemClient itemClient;
 
+    @Mock
+    ApplicationEventPublisher eventPublisher;
+
     @Captor
     ArgumentCaptor<List<StockMovement>> movementsCaptor;
 
@@ -73,7 +78,7 @@ class StockReservationServiceTest {
     void setUp() {
         service = new StockCommandService(
                 warehouseRepository, stockRepository, movementRepository, commandRepository,
-                clock, itemClient);
+                clock, itemClient, eventPublisher);
     }
 
     private void givenNewCommand() {
@@ -252,6 +257,22 @@ class StockReservationServiceTest {
             assertThat(m.getQuantity()).isEqualTo(-20);
             assertThat(m.getBalanceAfter()).isEqualTo(80);
         });
+    }
+
+    @Test
+    @DisplayName("예약분 출고: 줄어든 현재고를 재고 감소 이벤트로 발행한다")
+    void shipReserved_publishesDecreasedEvent() {
+        givenNewCommand();
+        givenActiveWarehouse();
+        givenLockedStock(SKU, 100, 30);
+        givenSaveAssignsIds();
+
+        service.shipReserved(request("SO_SHIPMENT:SO-4", SourceType.SALES_ORDER, line(SKU, WH, 20)));
+
+        ArgumentCaptor<StockDecreasedEvent> event = ArgumentCaptor.forClass(StockDecreasedEvent.class);
+        verify(eventPublisher).publishEvent(event.capture());
+        assertThat(event.getValue().lines()).containsExactly(
+                new StockDecreasedEvent.Line(SKU, WH, 100, 80, null, 101L));
     }
 
     @Test

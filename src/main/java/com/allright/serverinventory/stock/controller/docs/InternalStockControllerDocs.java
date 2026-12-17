@@ -108,6 +108,7 @@ public interface InternalStockControllerDocs {
             - 같은 SKU, 창고 라인은 합산해서 검증함
             - 같은 재고의 동시 차감은 잠금으로 직렬화되어 가용 재고를 넘지 않음
             - 멱등성 규칙은 재고 증가와 같음
+            - 처리 후 현재고가 안전재고 이상에서 미만으로 내려가면, 커밋 뒤 Notification에 `STOCK_LOW` 알림을 보냄. 알림 실패는 응답에 영향 없음
             """)
     @ApiResponses({
             @ApiResponse(
@@ -485,6 +486,7 @@ public interface InternalStockControllerDocs {
             - 재고 행이 없는 SKU는 예약과 현재고를 0으로 처리함
             - 같은 SKU, 창고 라인은 합산해서 처리함
             - `commandId`와 본문이 같은 재요청은 다시 출고하지 않고 이전 결과를 200으로 반환함
+            - 처리 후 현재고가 안전재고 이상에서 미만으로 내려가면, 커밋 뒤 Notification에 `STOCK_LOW` 알림을 보냄. 알림 실패는 응답에 영향 없음
             """)
     @ApiResponses({
             @ApiResponse(
