@@ -124,7 +124,8 @@ public class StockQueryService {
 
         // status는 계산값이라 응답을 만든 뒤 거르고, 정렬과 페이지도 메모리에서 처리
         List<StockResponse> stocks = findStocks(warehouses, condition.keyword()).stream()
-                .filter(s -> condition.status() == null || s.status() == condition.status())
+                .filter(s -> condition.statuses() == null || condition.statuses().isEmpty()
+                        || condition.statuses().contains(s.status()))
                 .sorted(sort.comparator())
                 .toList();
 
@@ -222,20 +223,27 @@ public class StockQueryService {
             return List.of();
         }
         String needle = keyword == null ? "" : keyword.trim().toLowerCase(Locale.ROOT);
-        List<Stock> stocks = stockRepository.findByWarehouseCodeIn(warehouses.keySet()).stream()
-                .filter(s -> s.getSku().toLowerCase(Locale.ROOT).contains(needle))
-                .toList();
+        List<Stock> stocks = stockRepository.findByWarehouseCodeIn(warehouses.keySet());
 
-        // 부품 정보는 한 번에 조회
+        // 부품명은 Item에만 있어서, 부품 정보를 먼저 한 번에 조회한 뒤 검색어로 거름
         Map<String, ItemInfo> items = itemClient.lookup(stocks.stream().map(Stock::getSku).distinct().toList());
 
         return stocks.stream()
+                .filter(stock -> matches(stock.getSku(), items.get(stock.getSku()), needle))
                 .map(stock -> {
                     ItemInfo item = items.get(stock.getSku());
                     return StockResponse.of(stock, warehouses.get(stock.getWarehouseCode()), item,
                             effectiveSafetyStock(stock, item));
                 })
                 .toList();
+    }
+
+    // SKU나 부품명 부분 일치. 부품 정보가 없으면 SKU로만 찾음
+    private static boolean matches(String sku, ItemInfo item, String needle) {
+        if (needle.isEmpty() || sku.toLowerCase(Locale.ROOT).contains(needle)) {
+            return true;
+        }
+        return item != null && item.name() != null && item.name().toLowerCase(Locale.ROOT).contains(needle);
     }
 
     // 사용자가 볼 수 있는 창고 중 요청한 창고만. 소속 밖 창고를 요청하면 결과에서 빠짐

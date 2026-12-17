@@ -31,7 +31,7 @@ public class StockController implements StockControllerDocs {
             @RequestHeader(value = AuthHeaders.TENANCY_CODE, required = false) String tenancyCode,
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) List<String> warehouseCodes,
-            @RequestParam(required = false) StockStatus status,
+            @RequestParam(required = false) List<StockStatus> status,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size,
             @RequestParam(required = false) String sort) {
