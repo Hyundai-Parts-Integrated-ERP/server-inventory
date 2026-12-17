@@ -22,6 +22,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import java.util.List;
 
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -82,9 +83,28 @@ class StockControllerTest {
                 .andExpect(status().isOk());
 
         verify(stockQueryService).getStocks(
-                new StockSearchCondition("OIL", List.of("WH-HQ-001", "WH-HQ-002"), StockStatus.LOW),
+                new StockSearchCondition("OIL", List.of("WH-HQ-001", "WH-HQ-002"), List.of(StockStatus.LOW)),
                 new StockSort(StockSort.Field.CURRENT_QUANTITY, true),
                 new PageQuery(1, 5),
+                HQ);
+    }
+
+    @Test
+    @DisplayName("목록: status는 콤마와 반복 파라미터 모두 여러 값으로 받는다")
+    void list_multipleStatuses() throws Exception {
+        mockMvc.perform(get(LIST + "?status=LOW,OUT")
+                        .header(AuthHeaders.TENANCY_TYPE, "HQ")
+                        .header(AuthHeaders.TENANCY_CODE, "HQ"))
+                .andExpect(status().isOk());
+        mockMvc.perform(get(LIST + "?status=LOW&status=OUT")
+                        .header(AuthHeaders.TENANCY_TYPE, "HQ")
+                        .header(AuthHeaders.TENANCY_CODE, "HQ"))
+                .andExpect(status().isOk());
+
+        verify(stockQueryService, times(2)).getStocks(
+                new StockSearchCondition(null, null, List.of(StockStatus.LOW, StockStatus.OUT)),
+                new StockSort(StockSort.Field.SKU, false),
+                new PageQuery(0, 20),
                 HQ);
     }
 
@@ -111,6 +131,19 @@ class StockControllerTest {
                         .header(AuthHeaders.TENANCY_CODE, "HQ"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[0].field").value("size"));
+
+        verifyNoInteractions(stockQueryService);
+    }
+
+    @Test
+    @DisplayName("목록: status 중 하나라도 없는 값이면 400이고 서비스를 호출하지 않는다")
+    void list_invalidStatus() throws Exception {
+        mockMvc.perform(get(LIST + "?status=LOW,WRONG")
+                        .header(AuthHeaders.TENANCY_TYPE, "HQ")
+                        .header(AuthHeaders.TENANCY_CODE, "HQ"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.errors[0].field").value("status"));
 
         verifyNoInteractions(stockQueryService);
     }

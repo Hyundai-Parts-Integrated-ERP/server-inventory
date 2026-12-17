@@ -88,8 +88,9 @@ class StockListQueryServiceTest {
         });
     }
 
-    private PageResponse<StockResponse> list(String keyword, List<String> codes, StockStatus status, Tenancy tenancy) {
-        return service.getStocks(new StockSearchCondition(keyword, codes, status),
+    private PageResponse<StockResponse> list(String keyword, List<String> codes, List<StockStatus> statuses,
+                                             Tenancy tenancy) {
+        return service.getStocks(new StockSearchCondition(keyword, codes, statuses),
                 StockSort.parse(null), new PageQuery(0, 20), tenancy);
     }
 
@@ -150,14 +151,35 @@ class StockListQueryServiceTest {
     }
 
     @Test
+    @DisplayName("목록: keyword는 부품명도 부분 일치로 찾는다")
+    void filterByItemName() {
+        // 부품명은 "SKU 이름" 형식이라 SKU에 없는 "이름"으로는 부품명만 일치함
+        givenStocks(stock("ENG-OIL-1", HQ_WH, 20), stock("BRK-PAD-1", HQ_WH, 20));
+
+        assertThat(list("PAD-1 이름", null, null, HQ).content())
+                .extracting(StockResponse::sku).containsExactly("BRK-PAD-1");
+    }
+
+    @Test
     @DisplayName("목록: status로 거른 뒤 전체 건수를 센다")
     void filterByStatus() {
         givenStocks(stock("A-SKU", HQ_WH, 0), stock("B-SKU", HQ_WH, 5), stock("C-SKU", HQ_WH, 50));
 
-        PageResponse<StockResponse> result = list(null, null, StockStatus.LOW, HQ);
+        PageResponse<StockResponse> result = list(null, null, List.of(StockStatus.LOW), HQ);
 
         assertThat(result.content()).extracting(StockResponse::sku).containsExactly("B-SKU");
         assertThat(result.totalElements()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("목록: status를 여러 개 보내면 그중 하나에 해당하는 재고를 본다")
+    void filterByStatuses() {
+        givenStocks(stock("A-SKU", HQ_WH, 0), stock("B-SKU", HQ_WH, 5), stock("C-SKU", HQ_WH, 50));
+
+        PageResponse<StockResponse> result = list(null, null, List.of(StockStatus.LOW, StockStatus.OUT), HQ);
+
+        assertThat(result.content()).extracting(StockResponse::sku).containsExactly("A-SKU", "B-SKU");
+        assertThat(result.totalElements()).isEqualTo(2);
     }
 
     @Test
