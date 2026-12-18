@@ -150,6 +150,12 @@ public class StockCommandService {
         if (delta == 0) {
             throw new BusinessException(NO_STOCK_CHANGE);
         }
+        // 현재고가 음수가 되는 요청은 기존 NEGATIVE_STOCK 오류를 유지함
+        if (request.adjustmentType() == AdjustmentType.DECREASE
+                && request.quantity() <= stock.getCurrentQuantity()
+                && request.quantity() > stock.availableQuantity()) {
+            throw new BusinessException(INSUFFICIENT_STOCK);
+        }
         stock.adjust(delta, now);
 
         // version 증가를 응답에 담기 위해 바로 반영
