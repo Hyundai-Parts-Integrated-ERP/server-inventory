@@ -26,6 +26,8 @@ public interface StockAdjustmentControllerDocs {
             - 같은 키와 같은 본문으로 다시 요청하면 재고를 다시 바꾸지 않고 처음 처리한 이력을 반환함. 이때 `stock`은 현재 값임
             - 같은 키에 본문이 다르면 409 `IDEMPOTENCY_KEY_REUSED`임
             - `adjustmentType`이 `INCREASE`, `DECREASE`이면 `quantity`는 변동량(1 이상)이고, `PHYSICAL_COUNT`이면 실측 최종 수량(0 이상)임
+            - `DECREASE`로 조정한 현재고가 0 이상이면서 예약량보다 작으면 409 `INSUFFICIENT_STOCK`임
+            - `PHYSICAL_COUNT`는 실측 수량만 현재고에 반영하고 예약량은 유지함. 실측 수량이 예약량보다 작으면 가용 재고가 음수가 될 수 있음
             - `PHYSICAL_COUNT`는 `실측 수량 - 현재고`만큼을 이력에 기록하며, 차이가 0이면 409 `NO_STOCK_CHANGE`임
             - 조정 후 재고가 0보다 작으면 409 `NEGATIVE_STOCK`임
             - 재고 행이 없으면 수량 0에서 시작함
@@ -139,6 +141,7 @@ public interface StockAdjustmentControllerDocs {
                     responseCode = "409",
                     description = """
                             - `NEGATIVE_STOCK`: 조정 후 재고가 0보다 작은 경우
+                            - `INSUFFICIENT_STOCK`: 수동 감소 후 현재고가 0 이상이면서 예약량보다 작은 경우
                             - `NO_STOCK_CHANGE`: 조정 전후 재고가 같은 경우
                             - `CONCURRENT_MODIFICATION`: `expectedVersion`이 현재 `version`과 다르거나 다른 요청이 처리 중인 경우
                             - `IDEMPOTENCY_KEY_REUSED`: 같은 `Idempotency-Key`로 본문이 다른 요청을 보낸 경우
