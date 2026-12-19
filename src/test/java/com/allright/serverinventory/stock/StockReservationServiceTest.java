@@ -2,6 +2,7 @@ package com.allright.serverinventory.stock;
 
 import com.allright.serverinventory.global.exception.BusinessException;
 import com.allright.serverinventory.item.client.ItemClient;
+import com.allright.serverinventory.item.client.ItemInfo;
 import com.allright.serverinventory.stock.domain.*;
 import com.allright.serverinventory.stock.event.StockDecreasedEvent;
 import com.allright.serverinventory.stock.dto.StockCommandRequest;
@@ -30,6 +31,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -245,6 +247,9 @@ class StockReservationServiceTest {
         Stock stock = givenLockedStock(SKU, 100, 30);
         givenSaveAssignsIds();
 
+        when(itemClient.lookup(List.of(SKU))).thenReturn(Map.of(
+                SKU, new ItemInfo(SKU, "부품 A", "분류", "BOX", 10, true)));
+
         StockCommandResponse response = service.shipReserved(
                 request("SO_SHIPMENT:SO-1", SourceType.SALES_ORDER, line(SKU, WH, 20)));
 
@@ -256,6 +261,7 @@ class StockReservationServiceTest {
             assertThat(m.getType()).isEqualTo(MovementType.OUTBOUND);
             assertThat(m.getQuantity()).isEqualTo(-20);
             assertThat(m.getBalanceAfter()).isEqualTo(80);
+            assertThat(m.getUnitAtMovement()).isEqualTo("BOX");
         });
     }
 

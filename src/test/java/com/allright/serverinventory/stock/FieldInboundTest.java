@@ -132,6 +132,9 @@ class FieldInboundTest {
 
         // 이력
         assertThat(response.movement().type()).isEqualTo(MovementType.INBOUND);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT unit_at_movement FROM stock_movements WHERE id = ?", String.class, response.movement().id()))
+                .isEqualTo("EA");
         assertThat(response.movement().sourceType()).isEqualTo(SourceType.FIELD_INBOUND);
         assertThat(response.movement().sourceNo()).matches("FI-\\d{4}-\\d{4,}");
         assertThat(response.movement().quantity()).isEqualTo(5);

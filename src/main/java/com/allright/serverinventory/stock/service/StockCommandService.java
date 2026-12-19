@@ -15,6 +15,7 @@ import com.allright.serverinventory.stock.repository.StockRepository;
 import com.allright.serverinventory.warehouse.domain.Warehouse;
 import com.allright.serverinventory.warehouse.repository.WarehouseRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.slf4j.MDC;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
@@ -32,6 +33,7 @@ import static com.allright.serverinventory.stock.domain.MovementType.OUTBOUND;
 import static com.allright.serverinventory.stock.exception.StockErrorCode.*;
 
 @Service
+@Slf4j
 @RequiredArgsConstructor
 public class StockCommandService {
 
@@ -164,7 +166,7 @@ public class StockCommandService {
         // 번호는 시퀀스에서 받으므로 실패한 요청이 있으면 빈 번호가 생길 수 있음
         String sourceNo = "ADJ-%d-%04d".formatted(now.getYear(), movementRepository.nextAdjustmentNo());
         StockMovement movement = movementRepository.save(StockMovement.ofAdjustment(
-                commandId, request.sku(), request.warehouseCode(), delta,
+                commandId, request.sku(), item.unit(), request.warehouseCode(), delta,
                 saved.getCurrentQuantity(), sourceNo, request.reasonCode().name(), request.memo(),
                 employeeNumber, now));
         if (delta < 0) {
@@ -215,7 +217,7 @@ public class StockCommandService {
 
         String sourceNo = "FO-%d-%04d".formatted(now.getYear(), movementRepository.nextFieldOutboundNo());
         StockMovement movement = movementRepository.save(StockMovement.ofField(
-                commandId, request.sku(), request.warehouseCode(), OUTBOUND, -request.quantity(),
+                commandId, request.sku(), item.unit(), request.warehouseCode(), OUTBOUND, -request.quantity(),
                 saved.getCurrentQuantity(), SourceType.FIELD_OUTBOUND, sourceNo,
                 request.usageReason().name(), request.memo(), employeeNumber, now));
         publishDecreased(employeeNumber, List.of(movement), Map.of(new Key(saved.getSku(), saved.getWarehouseCode()), saved));
@@ -260,7 +262,7 @@ public class StockCommandService {
 
         String sourceNo = "FI-%d-%04d".formatted(now.getYear(), movementRepository.nextFieldInboundNo());
         StockMovement movement = movementRepository.save(StockMovement.ofField(
-                commandId, request.sku(), request.warehouseCode(), INBOUND, request.quantity(),
+                commandId, request.sku(), item.unit(), request.warehouseCode(), INBOUND, request.quantity(),
                 saved.getCurrentQuantity(), SourceType.FIELD_INBOUND, sourceNo,
                 request.reasonCode().name(), request.memo(), employeeNumber, now));
 
@@ -341,6 +343,7 @@ public class StockCommandService {
         }
 
         lines.keySet().stream().map(Key::warehouseCode).distinct().forEach(this::validateWarehouse);
+        Map<String, ItemInfo> items = lookupMovementItems(request.commandId(), lines.keySet());
 
         Map<Key, Stock> stocks = lockStocks(lines);
 
@@ -364,8 +367,10 @@ public class StockCommandService {
         lines.forEach((key, quantity) -> {
             Stock stock = stocks.get(key);
             stock.shipReserved(quantity, now);
+            ItemInfo item = items.get(key.sku());
             movements.add(StockMovement.ofCommand(
-                    request.commandId(), key.sku(), key.warehouseCode(), OUTBOUND, -quantity,
+                    request.commandId(), key.sku(), item == null ? null : item.unit(), key.warehouseCode(),
+                    OUTBOUND, -quantity,
                     stock.getCurrentQuantity(), request.sourceType(), request.sourceNo(),
                     request.performedBy(), now));
         });
@@ -488,6 +493,7 @@ public class StockCommandService {
         }
 
         lines.keySet().stream().map(Key::warehouseCode).distinct().forEach(this::validateWarehouse);
+        Map<String, ItemInfo> items = lookupMovementItems(request.commandId(), lines.keySet());
 
         // 정렬된 순서로 모든 재고 행을 잠금
         Map<Key, Stock> stocks = new LinkedHashMap<>();
@@ -518,8 +524,10 @@ public class StockCommandService {
                 type = OUTBOUND;
                 signed = -quantity;
             }
+            ItemInfo item = items.get(key.sku());
             movements.add(StockMovement.ofCommand(
-                    request.commandId(), key.sku(), key.warehouseCode(), type, signed,
+                    request.commandId(), key.sku(), item == null ? null : item.unit(), key.warehouseCode(),
+                    type, signed,
                     stock.getCurrentQuantity(), request.sourceType(), request.sourceNo(),
                     request.performedBy(), now));
         });
@@ -529,6 +537,19 @@ public class StockCommandService {
             publishDecreased(request.performedBy(), saved, stocks);
         }
         return StockCommandResponse.from(saved);
+    }
+
+    private Map<String, ItemInfo> lookupMovementItems(String commandId, Set<Key> keys) {
+        List<String> skus = keys.stream().map(Key::sku).distinct().toList();
+        try {
+            return itemClient.lookup(skus);
+        } catch (BusinessException e) {
+            if (e.getErrorCode() != CommonErrorCode.UPSTREAM_UNAVAILABLE) {
+                throw e;
+            }
+            log.warn("Item 서비스에서 재고 이동 단위를 조회하지 못함 commandId={}", commandId);
+            return Map.of();
+        }
     }
 
     // 같은 SKU, 창고 라인은 합치고, 항상 같은 순서로 잠가 데드락을 막음

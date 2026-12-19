@@ -171,6 +171,9 @@ class StockAdjustmentTest {
         assertThat(response.stock().currentQuantity()).isEqualTo(15);
         assertThat(currentQuantity()).isEqualTo(15);
         assertThat(response.movement().type()).isEqualTo(MovementType.ADJUST);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT unit_at_movement FROM stock_movements WHERE id = ?", String.class, response.movement().id()))
+                .isEqualTo("EA");
         assertThat(response.movement().sourceType()).isEqualTo(SourceType.ADJUSTMENT);
         assertThat(response.movement().sourceNo()).matches("ADJ-\\d{4}-\\d{4,}");
         assertThat(response.movement().quantity()).isEqualTo(5);
