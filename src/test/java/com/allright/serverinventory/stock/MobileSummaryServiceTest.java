@@ -88,7 +88,7 @@ class MobileSummaryServiceTest {
     }
 
     private StockMovement movement(String sku, int quantity, String at) {
-        return StockMovement.ofCommand("c-" + sku, sku, BR_WH, MovementType.OUTBOUND, quantity, 10,
+        return StockMovement.ofCommand("c-" + sku, sku, null, BR_WH, MovementType.OUTBOUND, quantity, 10,
                 SourceType.SALES_ORDER, "SO-1", "BR001", OffsetDateTime.parse(at));
     }
 

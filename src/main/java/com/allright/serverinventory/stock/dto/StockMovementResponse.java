@@ -26,7 +26,7 @@ public record StockMovementResponse(
         @Schema(description = "부품 이름. 부품 정보가 없으면 null임", example = "엔진오일 5W-30 1L", nullable = true)
         String itemName,
 
-        @Schema(description = "부품 단위. 부품 정보가 없으면 null임", example = "EA", nullable = true)
+        @Schema(description = "이동 당시 부품 단위. 저장된 단위가 없으면 현재 단위, 둘 다 없으면 null", example = "EA", nullable = true)
         String unit,
 
         @Schema(description = "창고 코드", example = "WH-HQ-001")
@@ -65,13 +65,17 @@ public record StockMovementResponse(
 
     // item은 부품 정보를 가져오지 못한 경우 null. 처리자 이름은 User 서비스 연동 전까지 null
     public static StockMovementResponse of(StockMovement movement, Warehouse warehouse, ItemInfo item) {
+        String unit = movement.getUnitAtMovement();
+        if (unit == null && item != null) {
+            unit = item.unit();
+        }
         return new StockMovementResponse(
                 movement.getId(),
                 movement.getOccurredAt(),
                 movement.getRecordedAt(),
                 movement.getSku(),
                 item == null ? null : item.name(),
-                item == null ? null : item.unit(),
+                unit,
                 movement.getWarehouseCode(),
                 warehouse.getName(),
                 movement.getType(),

@@ -3,6 +3,7 @@ package com.allright.serverinventory.stock;
 import com.allright.serverinventory.global.exception.BusinessException;
 import com.allright.serverinventory.global.exception.CommonErrorCode;
 import com.allright.serverinventory.item.client.ItemClient;
+import com.allright.serverinventory.item.client.ItemInfo;
 import com.allright.serverinventory.stock.domain.MovementType;
 import com.allright.serverinventory.stock.domain.SourceType;
 import com.allright.serverinventory.stock.domain.Stock;
@@ -36,6 +37,7 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -153,13 +155,19 @@ class StockCommandServiceTest {
         givenLockedStock(SKU, WH, 0, 0);
         givenSaveAssignsIds();
 
+        when(itemClient.lookup(List.of(SKU))).thenReturn(Map.of(
+                SKU, new ItemInfo(SKU, "부품 A", "분류", "BOX", 10, true)));
+
         service.increase(request("PO_RECEIPT:2", SourceType.PURCHASE_ORDER,
                 line(SKU, WH, 3), line(SKU, WH, 4)));
 
         assertThat(savedMovements()).singleElement().satisfies(m -> {
+            assertThat(m.getUnitAtMovement()).isEqualTo("BOX");
             assertThat(m.getQuantity()).isEqualTo(7);
             assertThat(m.getBalanceAfter()).isEqualTo(7);
         });
+
+        verify(itemClient).lookup(List.of(SKU));
     }
 
     // ---------- 차감 ----------
@@ -178,6 +186,24 @@ class StockCommandServiceTest {
         assertThat(savedMovements()).singleElement().satisfies(m -> {
             assertThat(m.getType()).isEqualTo(MovementType.OUTBOUND);
             assertThat(m.getQuantity()).isEqualTo(-20);
+            assertThat(m.getBalanceAfter()).isEqualTo(30);
+        });
+    }
+
+    @Test
+    @DisplayName("차감: Item 서비스에서 단위를 조회하지 못해도 재고와 이력을 반영한다")
+    void decrease_whenItemServiceUnavailable_savesMovementWithoutUnit() {
+        givenNewCommand();
+        givenWarehouse(WH, true);
+        givenLockedStock(SKU, WH, 50, 0);
+        givenSaveAssignsIds();
+        when(itemClient.lookup(List.of(SKU)))
+                .thenThrow(new BusinessException(CommonErrorCode.UPSTREAM_UNAVAILABLE));
+
+        service.decrease(request("SO_SHIPMENT:1", SourceType.SALES_ORDER, line(SKU, WH, 20)));
+
+        assertThat(savedMovements()).singleElement().satisfies(m -> {
+            assertThat(m.getUnitAtMovement()).isNull();
             assertThat(m.getBalanceAfter()).isEqualTo(30);
         });
     }
@@ -331,6 +357,7 @@ class StockCommandServiceTest {
 
         assertThat(replay).isEqualTo(first);
         verifyNoInteractions(stockRepository);
+        verify(itemClient).lookup(List.of(SKU));
         verify(movementRepository, never()).saveAll(anyList());
     }
 
@@ -406,7 +433,7 @@ class StockCommandServiceTest {
     @Test
     @DisplayName("명령 조회: 있으면 저장된 이력으로 응답을 만든다")
     void getCommand_committed() {
-        StockMovement movement = StockMovement.ofCommand("SO_SHIPMENT:9", SKU, WH, MovementType.OUTBOUND,
+        StockMovement movement = StockMovement.ofCommand("SO_SHIPMENT:9", SKU, null, WH, MovementType.OUTBOUND,
                 -5, 45, SourceType.SALES_ORDER, "SO-9", "HQ002", OffsetDateTime.now(clock));
         ReflectionTestUtils.setField(movement, "id", 7L);
         when(commandRepository.existsById("SO_SHIPMENT:9")).thenReturn(true);
@@ -431,7 +458,7 @@ class StockCommandServiceTest {
 
     /** 최초 응답에 해당하는 이력 엔티티를 다시 만든다 (replay 시 저장소가 돌려줄 값) */
     private StockMovement savedMovementsOf(StockCommandResponse first) {
-        StockMovement m = StockMovement.ofCommand("PO_RECEIPT:7", SKU, WH, MovementType.INBOUND, 10,
+        StockMovement m = StockMovement.ofCommand("PO_RECEIPT:7", SKU, null, WH, MovementType.INBOUND, 10,
                 first.stocks().get(0).currentQuantity(), SourceType.PURCHASE_ORDER, "SRC-PO_RECEIPT:7",
                 "HQ002", OffsetDateTime.now(clock));
         ReflectionTestUtils.setField(m, "id", first.movementIds().get(0));

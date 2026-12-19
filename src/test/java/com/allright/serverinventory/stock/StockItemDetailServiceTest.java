@@ -87,7 +87,7 @@ class StockItemDetailServiceTest {
         givenWarehouses();
         givenStocks(ALL, Stock.of(SKU, HQ_WH, 245, 5, null));
         OffsetDateTime at = OffsetDateTime.parse("2026-12-04T10:00:00+09:00");
-        givenMovements(ALL, StockMovement.ofCommand("c-1", SKU, HQ_WH, MovementType.OUTBOUND, -30, 245,
+        givenMovements(ALL, StockMovement.ofCommand("c-1", SKU, null, HQ_WH, MovementType.OUTBOUND, -30, 245,
                 SourceType.SALES_ORDER, "SO-1", "HQ002", at));
 
         StockItemDetailResponse response = service.getItemDetail(SKU, null, HQ);

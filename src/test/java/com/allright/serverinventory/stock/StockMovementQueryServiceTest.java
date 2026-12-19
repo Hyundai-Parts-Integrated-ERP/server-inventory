@@ -119,10 +119,14 @@ class StockMovementQueryServiceTest {
     }
 
     private StockMovement movement(String sku, String warehouseCode) {
+        return movement(sku, warehouseCode, null);
+    }
+
+    private StockMovement movement(String sku, String warehouseCode, String unitAtMovement) {
         OffsetDateTime at = OffsetDateTime.parse("2026-12-01T10:00:00+09:00");
         return StockMovement.builder()
                 .id(1L).sku(sku).warehouseCode(warehouseCode).type(MovementType.OUTBOUND)
-                .quantity(-30).balanceAfter(245)
+                .quantity(-30).balanceAfter(245).unitAtMovement(unitAtMovement)
                 .sourceType(SourceType.SALES_ORDER).sourceNo("SO-2026-0012")
                 .performedBy("HQ002").occurredAt(at).recordedAt(at)
                 .build();
@@ -222,6 +226,24 @@ class StockMovementQueryServiceTest {
         assertThat(result.size()).isEqualTo(1);
         assertThat(result.totalElements()).isEqualTo(3);
         assertThat(result.totalPages()).isEqualTo(3);
+    }
+
+    @Test
+    @DisplayName("이력 응답: 저장된 단위가 현재 부품 단위보다 우선한다")
+    void prefersRecordedUnitInHistoryResponses() {
+        StockMovement recorded = movement(SKU, HQ_WH, "BOX");
+        givenPage(new PageImpl<>(List.of(recorded)));
+        when(movementRepository.findById(1L)).thenReturn(Optional.of(recorded));
+        givenWarehouse(HQ_WH, "서울 창고", WarehouseType.HQ);
+
+        assertThat(list(null, null, HQ, 50).content())
+                .extracting(StockMovementResponse::unit)
+                .containsExactly("BOX");
+        assertThat(myList("HQ002", HQ).content())
+                .extracting(StockMovementResponse::unit)
+                .containsExactly("BOX");
+        assertThat(service.getMovement(1L, HQ).unit()).isEqualTo("BOX");
+        assertThat(text(export(HQ))).contains(",A-SKU 이름,BOX,서울 창고,");
     }
 
     @Test

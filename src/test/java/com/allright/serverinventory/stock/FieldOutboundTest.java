@@ -160,6 +160,9 @@ class FieldOutboundTest {
 
         // 이력
         assertThat(response.movement().type()).isEqualTo(MovementType.OUTBOUND);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT unit_at_movement FROM stock_movements WHERE id = ?", String.class, response.movement().id()))
+                .isEqualTo("EA");
         assertThat(response.movement().sourceType()).isEqualTo(SourceType.FIELD_OUTBOUND);
         assertThat(response.movement().sourceNo()).matches("FO-\\d{4}-\\d{4,}");
         assertThat(response.movement().quantity()).isEqualTo(-3);
