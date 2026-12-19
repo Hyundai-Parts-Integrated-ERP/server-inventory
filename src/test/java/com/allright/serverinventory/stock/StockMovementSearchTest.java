@@ -1,11 +1,14 @@
 package com.allright.serverinventory.stock;
 
 import com.allright.serverinventory.global.auth.Tenancy;
+import com.allright.serverinventory.global.exception.BusinessException;
+import com.allright.serverinventory.global.exception.CommonErrorCode;
 import com.allright.serverinventory.global.response.PageQuery;
 import com.allright.serverinventory.global.response.PageResponse;
 import com.allright.serverinventory.stock.domain.MovementType;
 import com.allright.serverinventory.stock.domain.SourceType;
 import com.allright.serverinventory.stock.domain.StockMovement;
+import com.allright.serverinventory.stock.dto.DailyStockMovementResponse.Day;
 import com.allright.serverinventory.stock.dto.StockMovementResponse;
 import com.allright.serverinventory.stock.dto.StockMovementSearchCondition;
 import com.allright.serverinventory.stock.dto.StockMovementSort;
@@ -29,6 +32,7 @@ import java.time.OffsetDateTime;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 // 실제 DB가 필요한 통합 테스트. 테스트 전용 창고의 데이터만 만들고 지운다
 @SpringBootTest
@@ -85,6 +89,36 @@ class StockMovementSearchTest {
                 .content().stream()
                 .map(StockMovementResponse::id)
                 .toList();
+    }
+
+    @Test
+    @DisplayName("일별 집계는 서울 자정부터 전체 창고의 입출고 이력만 세고 빈 날짜를 채운다")
+    void dailyMovementCountsIncludeDateBoundariesAndEmptyDays() {
+        save(SKU_A, WH1, MovementType.INBOUND, "SO-TS-1", "2020-01-09T14:59:59Z");
+        save(SKU_A, WH1, MovementType.INBOUND, "SO-TS-2", "2020-01-09T15:00:00Z");
+        save(SKU_A, WH2, MovementType.INBOUND, "SO-TS-3", NOON);
+        save(SKU_A, WH2, MovementType.ADJUST, "SO-TS-4", NOON);
+        save(SKU_A, WH2, MovementType.TRANSFER, "SO-TS-5", NOON);
+        save(SKU_A, WH1, MovementType.OUTBOUND, "SO-TS-6", "2020-01-12T14:59:59Z");
+        save(SKU_A, WH2, MovementType.OUTBOUND, "SO-TS-7", "2020-01-12T15:00:00Z");
+
+        assertThat(queryService.getDailyMovements(DAY, DAY.plusDays(2)).days()).containsExactly(
+                new Day(DAY, 2, 0),
+                new Day(DAY.plusDays(1), 0, 0),
+                new Day(DAY.plusDays(2), 0, 1));
+        assertThat(queryService.getDailyMovements(DAY, DAY).days()).containsExactly(new Day(DAY, 2, 0));
+    }
+
+    @Test
+    @DisplayName("일별 집계는 최대 30일을 허용하고 기간이 역전되거나 넘으면 거절한다")
+    void dailyMovementCountsValidateDateRange() {
+        assertThat(queryService.getDailyMovements(DAY, DAY.plusDays(29)).days()).hasSize(30);
+        assertThatThrownBy(() -> queryService.getDailyMovements(DAY, DAY.minusDays(1)))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(CommonErrorCode.VALIDATION_ERROR));
+        assertThatThrownBy(() -> queryService.getDailyMovements(DAY, DAY.plusDays(30)))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(CommonErrorCode.VALIDATION_ERROR));
     }
 
     @Test

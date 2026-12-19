@@ -1,6 +1,7 @@
 package com.allright.serverinventory.stock.controller.docs;
 
 import com.allright.serverinventory.global.exception.ErrorResponse;
+import com.allright.serverinventory.stock.dto.DailyStockMovementResponse;
 import com.allright.serverinventory.stock.dto.StockAvailabilityRequest;
 import com.allright.serverinventory.stock.dto.StockAvailabilityResponse;
 import com.allright.serverinventory.stock.dto.StockCommandRequest;
@@ -17,10 +18,30 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.MediaType;
 
+import java.time.LocalDate;
+
 @Tag(name = "Internal Stock", description = "서비스 간 재고 반영 · 조회 (Gateway 미노출)")
 public interface InternalStockControllerDocs {
 
     String JSON = MediaType.APPLICATION_JSON_VALUE;
+
+    @Operation(summary = "일별 입출고 이력 건수",
+            description = """
+            내부 서비스용으로 전체 창고의 INBOUND·OUTBOUND 이력 건수를 반환함
+            - Asia/Seoul 기준 `from`과 `to`를 모두 포함하며 최대 30일 조회 가능
+            - 이력이 없는 날은 건수를 0으로 채우고 날짜 오름차순으로 반환함
+            """)
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "조회 성공",
+                    content = @Content(mediaType = JSON,
+                            schema = @Schema(implementation = DailyStockMovementResponse.class))),
+            @ApiResponse(responseCode = "400", description = "날짜 누락, 형식 오류, 시작일·종료일 순서 오류 또는 기간 초과",
+                    content = @Content(mediaType = JSON, schema = @Schema(implementation = ErrorResponse.class)))
+    })
+    DailyStockMovementResponse getDailyMovements(
+            @Parameter(description = "시작일", example = "2026-12-01") LocalDate from,
+            @Parameter(description = "종료일", example = "2026-12-08") LocalDate to);
+
 
     @Operation(summary = "재고 증가",
             description = """

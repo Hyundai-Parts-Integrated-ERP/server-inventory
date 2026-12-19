@@ -193,6 +193,45 @@ class StockAdjustmentTest {
     }
 
     @Test
+    @DisplayName("감소 조정으로 현재고가 예약량과 같아질 수 있다")
+    void decrease_toReservedQuantity_allowed() {
+        StockTestSupport.newStock(stockRepository, SKU, wh, 12, 9);
+
+        StockAdjustmentResponse response = adjust(AdjustmentType.DECREASE, 3);
+
+        assertThat(response.stock().currentQuantity()).isEqualTo(9);
+        assertThat(response.stock().reservedQuantity()).isEqualTo(9);
+        assertThat(response.stock().availableQuantity()).isZero();
+        assertThat(response.movement().quantity()).isEqualTo(-3);
+    }
+
+    @Test
+    @DisplayName("감소 조정이 예약량을 침범하면 재고와 이력을 변경하지 않는다")
+    void decrease_belowReservedQuantity_rejected() {
+        StockTestSupport.newStock(stockRepository, SKU, wh, 12, 9);
+
+        assertFails(() -> adjust(AdjustmentType.DECREASE, 4), StockErrorCode.INSUFFICIENT_STOCK);
+
+        var stock = stockRepository.findBySkuAndWarehouseCode(SKU, wh).orElseThrow();
+        assertThat(stock.getCurrentQuantity()).isEqualTo(12);
+        assertThat(stock.getReservedQuantity()).isEqualTo(9);
+        assertThat(movementCount()).isZero();
+    }
+
+    @Test
+    @DisplayName("실측값이 예약량보다 적어도 현재고만 반영하고 예약을 유지한다")
+    void physicalCount_belowReservedQuantity_preservesReservation() {
+        StockTestSupport.newStock(stockRepository, SKU, wh, 12, 9);
+
+        StockAdjustmentResponse response = adjust(AdjustmentType.PHYSICAL_COUNT, 8);
+
+        assertThat(response.stock().currentQuantity()).isEqualTo(8);
+        assertThat(response.stock().reservedQuantity()).isEqualTo(9);
+        assertThat(response.stock().availableQuantity()).isEqualTo(-1);
+        assertThat(response.movement().quantity()).isEqualTo(-4);
+    }
+
+    @Test
     @DisplayName("실사 조정은 실측 수량과 현재고의 차이만큼 이력에 기록한다")
     void physicalCount_recordsOnlyDifference() {
         StockTestSupport.newStock(stockRepository, SKU, wh, 245, 0);
@@ -205,13 +244,15 @@ class StockAdjustmentTest {
     }
 
     @Test
-    @DisplayName("실사 수량이 0이면 재고가 0이 된다")
+    @DisplayName("실사 수량이 0이면 현재고가 0이 되고 예약량은 유지된다")
     void physicalCount_zeroQuantity_makesStockZero() {
-        StockTestSupport.newStock(stockRepository, SKU, wh, 7, 0);
+        StockTestSupport.newStock(stockRepository, SKU, wh, 7, 2);
 
         StockAdjustmentResponse response = adjust(AdjustmentType.PHYSICAL_COUNT, 0);
 
         assertThat(response.stock().currentQuantity()).isZero();
+        assertThat(response.stock().reservedQuantity()).isEqualTo(2);
+        assertThat(response.stock().availableQuantity()).isEqualTo(-2);
         assertThat(response.movement().quantity()).isEqualTo(-7);
     }
 
