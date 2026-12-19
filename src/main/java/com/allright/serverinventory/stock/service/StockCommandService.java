@@ -194,19 +194,8 @@ public class StockCommandService {
                 request.usageReason().name(), String.valueOf(request.workOrderNo()),
                 String.valueOf(request.memo()), employeeNumber));
 
-        // 이미 처리된 키면 재처리 없이 이전 이력을 반환 (재고는 현재 값)
         if (commandRepository.insertIfAbsent(commandId, hash, now) == 0) {
-            StockCommand existing = commandRepository.findById(commandId)
-                    .orElseThrow(() -> new BusinessException(CommonErrorCode.CONCURRENT_MODIFICATION));
-            if (!existing.getRequestHash().equals(hash)) {
-                throw new BusinessException(IDEMPOTENCY_KEY_REUSED);
-            }
-            StockMovement movement = movementRepository.findByCommandIdOrderByIdAsc(commandId).stream()
-                    .findFirst()
-                    .orElseThrow(() -> new BusinessException(CommonErrorCode.CONCURRENT_MODIFICATION));
-            Stock stock = stockRepository.findBySkuAndWarehouseCode(request.sku(), request.warehouseCode())
-                    .orElseThrow(() -> new BusinessException(CommonErrorCode.CONCURRENT_MODIFICATION));
-            return fieldResponseOf(stock, movement, warehouse, item);
+            return replayFieldMovement(commandId, hash, request.sku(), target);
         }
 
         if (!warehouse.isActive()) {
@@ -249,17 +238,8 @@ public class StockCommandService {
                 request.sku(), request.warehouseCode(), String.valueOf(request.quantity()),
                 request.reasonCode().name(), String.valueOf(request.memo()), employeeNumber));
 
-        // 이미 처리된 키면 재처리 없이 이전 이력을 반환 (재고는 현재 값)
         if (commandRepository.insertIfAbsent(commandId, hash, now) == 0) {
-            // 이미 처리된 명령과 본문이 같은지 확인
-            verifySameRequest(commandId, hash);
-
-            StockMovement movement = movementRepository.findByCommandIdOrderByIdAsc(commandId).stream()
-                    .findFirst()
-                    .orElseThrow(() -> new BusinessException(CommonErrorCode.CONCURRENT_MODIFICATION));
-            Stock stock = stockRepository.findBySkuAndWarehouseCode(request.sku(), request.warehouseCode())
-                    .orElseThrow(() -> new BusinessException(CommonErrorCode.CONCURRENT_MODIFICATION));
-            return fieldResponseOf(stock, movement, warehouse, item);
+            return replayFieldMovement(commandId, hash, request.sku(), target);
         }
 
         if (!warehouse.isActive()) {
@@ -412,6 +392,17 @@ public class StockCommandService {
         String traceId = MDC.get("traceId");
         eventPublisher.publishEvent(new StockDecreasedEvent(
                 performedBy, traceId == null || traceId.isBlank() ? UUID.randomUUID().toString() : traceId, lines));
+    }
+
+    // 재시도는 재고를 다시 반영하지 않고 최초 이동 이력과 조회 시점의 재고를 돌려줌
+    private FieldStockResponse replayFieldMovement(String commandId, String hash, String sku, FieldTarget target) {
+        verifySameRequest(commandId, hash);
+        StockMovement movement = movementRepository.findByCommandIdOrderByIdAsc(commandId).stream()
+                .findFirst()
+                .orElseThrow(() -> new BusinessException(CommonErrorCode.CONCURRENT_MODIFICATION));
+        Stock stock = stockRepository.findBySkuAndWarehouseCode(sku, target.warehouse().getCode())
+                .orElseThrow(() -> new BusinessException(CommonErrorCode.CONCURRENT_MODIFICATION));
+        return fieldResponseOf(stock, movement, target.warehouse(), target.item());
     }
 
     private FieldStockResponse fieldResponseOf(Stock stock, StockMovement movement, Warehouse warehouse, ItemInfo item) {
