@@ -24,6 +24,9 @@ public class StockMovement {
     @Column(nullable = false, length = 50)
     private String sku;
 
+    @Column(name = "unit_at_movement", columnDefinition = "text")
+    private String unitAtMovement;
+
     @Column(nullable = false, length = 30)
     private String warehouseCode;
 
@@ -63,13 +66,14 @@ public class StockMovement {
     @Column(length = 100)
     private String commandId;
 
-    public static StockMovement ofCommand(String commandId, String sku, String warehouseCode,
+    public static StockMovement ofCommand(String commandId, String sku, String unitAtMovement, String warehouseCode,
                                           MovementType type, int signedQuantity, int balanceAfter,
                                           SourceType sourceType, String sourceNo,
                                           String performedBy, OffsetDateTime at) {
         return StockMovement.builder()
                 .commandId(commandId)
                 .sku(sku)
+                .unitAtMovement(unitAtMovement)
                 .warehouseCode(warehouseCode)
                 .type(type)
                 .quantity(signedQuantity)
@@ -82,12 +86,13 @@ public class StockMovement {
                 .build();
     }
 
-    public static StockMovement ofAdjustment(String commandId, String sku, String warehouseCode,
+    public static StockMovement ofAdjustment(String commandId, String sku, String unitAtMovement, String warehouseCode,
                                              int signedQuantity, int balanceAfter, String sourceNo,
                                              String reasonCode, String memo, String performedBy, OffsetDateTime at) {
         return StockMovement.builder()
                 .commandId(commandId)
                 .sku(sku)
+                .unitAtMovement(unitAtMovement)
                 .warehouseCode(warehouseCode)
                 .type(MovementType.ADJUST)
                 .quantity(signedQuantity)
@@ -102,7 +107,7 @@ public class StockMovement {
                 .build();
     }
 
-    public static StockMovement ofField(String commandId, String sku, String warehouseCode,
+    public static StockMovement ofField(String commandId, String sku, String unitAtMovement, String warehouseCode,
                                         MovementType type, int signedQuantity, int balanceAfter,
                                         SourceType sourceType, String sourceNo,
                                         String reasonCode, String memo,
@@ -110,6 +115,7 @@ public class StockMovement {
         return StockMovement.builder()
                 .commandId(commandId)
                 .sku(sku)
+                .unitAtMovement(unitAtMovement)
                 .warehouseCode(warehouseCode)
                 .type(type)
                 .quantity(signedQuantity)
