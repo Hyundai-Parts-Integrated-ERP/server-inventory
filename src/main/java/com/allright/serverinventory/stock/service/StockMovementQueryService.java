@@ -9,6 +9,7 @@ import com.allright.serverinventory.global.response.PageResponse;
 import com.allright.serverinventory.item.client.ItemClient;
 import com.allright.serverinventory.item.client.ItemInfo;
 import com.allright.serverinventory.stock.domain.StockMovement;
+import com.allright.serverinventory.stock.dto.DailyStockMovementResponse;
 import com.allright.serverinventory.stock.dto.StockMovementExportFile;
 import com.allright.serverinventory.stock.dto.StockMovementResponse;
 import com.allright.serverinventory.stock.dto.StockMovementSearchCondition;
@@ -44,6 +45,7 @@ public class StockMovementQueryService {
 
     private static final int DEFAULT_PERIOD_DAYS = 30;
     private static final int MAX_PERIOD_DAYS = 365;
+    private static final int MAX_DAILY_MOVEMENT_DAYS = 30;
     private static final int MAX_EXPORT_ROWS = 10_000;
     private static final String BOM = "\uFEFF";
 
@@ -51,6 +53,28 @@ public class StockMovementQueryService {
     private final WarehouseRepository warehouseRepository;
     private final ItemClient itemClient;
     private final Clock clock;
+
+    public DailyStockMovementResponse getDailyMovements(LocalDate from, LocalDate to) {
+        if (from.isAfter(to)) {
+            throw new BusinessException(CommonErrorCode.VALIDATION_ERROR,
+                    List.of(new ErrorResponse.FieldViolation("from", "to보다 늦을 수 없습니다.")));
+        }
+        if (ChronoUnit.DAYS.between(from, to) >= MAX_DAILY_MOVEMENT_DAYS) {
+            throw new BusinessException(CommonErrorCode.VALIDATION_ERROR,
+                    List.of(new ErrorResponse.FieldViolation("to", "조회 기간은 최대 30일입니다.")));
+        }
+
+        LocalDate end = to.plusDays(1);
+        var countsByDate = movementRepository.countDailyMovements(
+                        startOfDay(from), startOfDay(end), clock.getZone().getId())
+                .stream()
+                .collect(Collectors.toMap(StockMovementRepository.DailyMovementCount::getDate,
+                        count -> new DailyStockMovementResponse.Day(
+                                count.getDate(), count.getInbound(), count.getOutbound())));
+        return new DailyStockMovementResponse(from.datesUntil(end)
+                .map(date -> countsByDate.getOrDefault(date, new DailyStockMovementResponse.Day(date, 0, 0)))
+                .toList());
+    }
 
     public PageResponse<StockMovementResponse> getMovements(StockMovementSearchCondition condition,
                                                             Sort sort,

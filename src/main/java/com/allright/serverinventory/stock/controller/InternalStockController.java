@@ -3,10 +3,14 @@ package com.allright.serverinventory.stock.controller;
 import com.allright.serverinventory.stock.controller.docs.InternalStockControllerDocs;
 import com.allright.serverinventory.stock.dto.*;
 import com.allright.serverinventory.stock.service.StockCommandService;
+import com.allright.serverinventory.stock.service.StockMovementQueryService;
 import com.allright.serverinventory.stock.service.StockQueryService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.*;
+
+import java.time.LocalDate;
 
 @RestController
 @RequestMapping("/internal/stocks")
@@ -15,6 +19,7 @@ public class InternalStockController implements InternalStockControllerDocs {
 
     private final StockCommandService stockCommandService;
     private final StockQueryService stockQueryService;
+    private final StockMovementQueryService stockMovementQueryService;
 
     @Override
     @PostMapping("/increase")
@@ -44,6 +49,14 @@ public class InternalStockController implements InternalStockControllerDocs {
     @GetMapping("/summary")
     public StockSummaryResponse getInternalSummary(@RequestParam(required = false) String branchCode) {
         return stockQueryService.getInternalSummary(branchCode);
+    }
+
+    @Override
+    @GetMapping("/movements/daily")
+    public DailyStockMovementResponse getDailyMovements(
+            @RequestParam("from") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam("to") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        return stockMovementQueryService.getDailyMovements(from, to);
     }
 
     @Override
