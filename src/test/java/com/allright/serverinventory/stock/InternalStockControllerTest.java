@@ -2,10 +2,12 @@ package com.allright.serverinventory.stock;
 
 import com.allright.serverinventory.global.exception.GlobalExceptionHandler;
 import com.allright.serverinventory.stock.controller.InternalStockController;
+import com.allright.serverinventory.stock.dto.DailyStockMovementResponse;
 import com.allright.serverinventory.stock.dto.StockCommandResponse;
 import com.allright.serverinventory.stock.dto.StockReservationResponse;
 import com.allright.serverinventory.stock.dto.StockSummaryResponse;
 import com.allright.serverinventory.stock.service.StockCommandService;
+import com.allright.serverinventory.stock.service.StockMovementQueryService;
 import com.allright.serverinventory.stock.service.StockQueryService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -17,6 +19,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
+import java.time.LocalDate;
 import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
@@ -37,15 +40,40 @@ class InternalStockControllerTest {
     StockCommandService stockCommandService;
     @Mock
     StockQueryService stockQueryService;
+    @Mock
+    StockMovementQueryService stockMovementQueryService;
 
     MockMvc mockMvc;
 
     @BeforeEach
     void setUp() {
         mockMvc = MockMvcBuilders.standaloneSetup(
-                        new InternalStockController(stockCommandService, stockQueryService))
+                        new InternalStockController(stockCommandService, stockQueryService, stockMovementQueryService))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();
+    }
+
+    @Test
+    @DisplayName("일별 집계 API는 기간을 파싱하고 일자별 입출고 건수를 반환한다")
+    void getDailyMovementsReturnsCounts() throws Exception {
+        LocalDate day = LocalDate.of(2026, 12, 8);
+        when(stockMovementQueryService.getDailyMovements(day, day))
+                .thenReturn(new DailyStockMovementResponse(List.of(new DailyStockMovementResponse.Day(day, 12, 7))));
+
+        mockMvc.perform(get("/internal/stocks/movements/daily").param("from", "2026-12-08").param("to", "2026-12-08"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.days[0].date").value("2026-12-08"))
+                .andExpect(jsonPath("$.days[0].inbound").value(12))
+                .andExpect(jsonPath("$.days[0].outbound").value(7));
+    }
+
+    @Test
+    @DisplayName("일별 집계 API의 날짜가 누락되거나 파싱되지 않으면 400이다")
+    void getDailyMovementsRejectsMissingOrMalformedDates() throws Exception {
+        mockMvc.perform(get("/internal/stocks/movements/daily").param("to", "2026-12-08"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/internal/stocks/movements/daily").param("from", "wrong").param("to", "2026-12-08"))
+                .andExpect(status().isBadRequest());
     }
 
     @Test
