@@ -1,7 +1,7 @@
 package com.allright.serverinventory.warehouse.controller;
 
 import com.allright.serverinventory.warehouse.controller.docs.InternalWarehouseControllerDocs;
-import com.allright.serverinventory.warehouse.dto.WarehouseInternalResponse;
+import com.allright.serverinventory.warehouse.dto.response.WarehouseInternalResponse;
 import com.allright.serverinventory.warehouse.service.WarehouseQueryService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;

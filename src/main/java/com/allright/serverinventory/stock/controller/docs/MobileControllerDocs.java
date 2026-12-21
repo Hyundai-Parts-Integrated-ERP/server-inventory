@@ -1,7 +1,7 @@
 package com.allright.serverinventory.stock.controller.docs;
 
 import com.allright.serverinventory.global.exception.ErrorResponse;
-import com.allright.serverinventory.stock.dto.MobileSummaryResponse;
+import com.allright.serverinventory.stock.dto.response.MobileSummaryResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;

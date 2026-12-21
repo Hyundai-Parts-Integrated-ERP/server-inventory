@@ -4,7 +4,7 @@ import com.allright.serverinventory.global.auth.AuthHeaders;
 import com.allright.serverinventory.global.auth.RoleGuard;
 import com.allright.serverinventory.global.auth.Tenancy;
 import com.allright.serverinventory.stock.controller.docs.MobileControllerDocs;
-import com.allright.serverinventory.stock.dto.MobileSummaryResponse;
+import com.allright.serverinventory.stock.dto.response.MobileSummaryResponse;
 import com.allright.serverinventory.stock.service.StockQueryService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;

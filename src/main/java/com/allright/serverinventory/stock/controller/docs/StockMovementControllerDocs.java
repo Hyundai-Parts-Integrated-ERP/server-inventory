@@ -3,7 +3,7 @@ package com.allright.serverinventory.stock.controller.docs;
 import com.allright.serverinventory.global.exception.ErrorResponse;
 import com.allright.serverinventory.global.response.PageResponse;
 import com.allright.serverinventory.stock.domain.MovementType;
-import com.allright.serverinventory.stock.dto.StockMovementResponse;
+import com.allright.serverinventory.stock.dto.response.StockMovementResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;

@@ -2,10 +2,10 @@ package com.allright.serverinventory.stock;
 
 import com.allright.serverinventory.global.exception.GlobalExceptionHandler;
 import com.allright.serverinventory.stock.controller.InternalStockController;
-import com.allright.serverinventory.stock.dto.DailyStockMovementResponse;
-import com.allright.serverinventory.stock.dto.StockCommandResponse;
-import com.allright.serverinventory.stock.dto.StockReservationResponse;
-import com.allright.serverinventory.stock.dto.StockSummaryResponse;
+import com.allright.serverinventory.stock.dto.response.DailyStockMovementResponse;
+import com.allright.serverinventory.stock.dto.response.StockCommandResponse;
+import com.allright.serverinventory.stock.dto.response.StockReservationResponse;
+import com.allright.serverinventory.stock.dto.response.StockSummaryResponse;
 import com.allright.serverinventory.stock.service.StockCommandService;
 import com.allright.serverinventory.stock.service.StockMovementQueryService;
 import com.allright.serverinventory.stock.service.StockQueryService;

@@ -1,4 +1,4 @@
-package com.allright.serverinventory.stock.dto;
+package com.allright.serverinventory.stock.dto.response;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 

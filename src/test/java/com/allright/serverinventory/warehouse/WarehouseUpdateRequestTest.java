@@ -1,7 +1,7 @@
 package com.allright.serverinventory.warehouse;
 
 import com.allright.serverinventory.global.config.JacksonConfig;
-import com.allright.serverinventory.warehouse.dto.WarehouseUpdateRequest;
+import com.allright.serverinventory.warehouse.dto.request.WarehouseUpdateRequest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

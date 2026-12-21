@@ -8,7 +8,7 @@ import com.allright.serverinventory.stock.domain.MovementType;
 import com.allright.serverinventory.stock.domain.SourceType;
 import com.allright.serverinventory.stock.domain.Stock;
 import com.allright.serverinventory.stock.domain.StockMovement;
-import com.allright.serverinventory.stock.dto.StockItemDetailResponse;
+import com.allright.serverinventory.stock.dto.response.StockItemDetailResponse;
 import com.allright.serverinventory.stock.exception.StockErrorCode;
 import com.allright.serverinventory.stock.repository.StockMovementRepository;
 import com.allright.serverinventory.stock.repository.StockRepository;

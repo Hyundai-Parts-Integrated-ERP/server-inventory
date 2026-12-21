@@ -1,4 +1,4 @@
-package com.allright.serverinventory.stock.dto;
+package com.allright.serverinventory.stock.dto.request;
 
 import com.allright.serverinventory.stock.domain.AdjustmentReason;
 import com.allright.serverinventory.stock.domain.AdjustmentType;

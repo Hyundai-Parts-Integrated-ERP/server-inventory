@@ -4,7 +4,7 @@ import com.allright.serverinventory.global.auth.AuthHeaders;
 import com.allright.serverinventory.global.auth.Tenancy;
 import com.allright.serverinventory.global.exception.GlobalExceptionHandler;
 import com.allright.serverinventory.stock.controller.MobileController;
-import com.allright.serverinventory.stock.dto.MobileSummaryResponse;
+import com.allright.serverinventory.stock.dto.response.MobileSummaryResponse;
 import com.allright.serverinventory.stock.service.StockQueryService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;

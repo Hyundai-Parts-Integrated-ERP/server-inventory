@@ -1,4 +1,4 @@
-package com.allright.serverinventory.warehouse.dto;
+package com.allright.serverinventory.warehouse.dto.request;
 
 import com.allright.serverinventory.warehouse.domain.WarehouseType;
 import io.swagger.v3.oas.annotations.media.Schema;

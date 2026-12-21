@@ -3,7 +3,7 @@ package com.allright.serverinventory.stock;
 import com.allright.serverinventory.global.exception.BusinessException;
 import com.allright.serverinventory.global.exception.CommonErrorCode;
 import com.allright.serverinventory.stock.domain.StockStatus;
-import com.allright.serverinventory.stock.dto.StockResponse;
+import com.allright.serverinventory.stock.dto.response.StockResponse;
 import com.allright.serverinventory.stock.dto.StockSort;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

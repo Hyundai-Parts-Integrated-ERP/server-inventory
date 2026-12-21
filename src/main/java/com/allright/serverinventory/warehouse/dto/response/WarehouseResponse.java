@@ -1,4 +1,4 @@
-package com.allright.serverinventory.warehouse.dto;
+package com.allright.serverinventory.warehouse.dto.response;
 
 import com.allright.serverinventory.warehouse.domain.Warehouse;
 import com.allright.serverinventory.warehouse.domain.WarehouseType;
