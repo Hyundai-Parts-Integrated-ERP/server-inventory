@@ -1,4 +1,4 @@
-package com.allright.serverinventory.stock.dto;
+package com.allright.serverinventory.stock.dto.request;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;

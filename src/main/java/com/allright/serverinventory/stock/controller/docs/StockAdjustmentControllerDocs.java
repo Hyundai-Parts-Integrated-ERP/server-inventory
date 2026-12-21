@@ -1,8 +1,8 @@
 package com.allright.serverinventory.stock.controller.docs;
 
 import com.allright.serverinventory.global.exception.ErrorResponse;
-import com.allright.serverinventory.stock.dto.StockAdjustmentRequest;
-import com.allright.serverinventory.stock.dto.StockAdjustmentResponse;
+import com.allright.serverinventory.stock.dto.request.StockAdjustmentRequest;
+import com.allright.serverinventory.stock.dto.response.StockAdjustmentResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;

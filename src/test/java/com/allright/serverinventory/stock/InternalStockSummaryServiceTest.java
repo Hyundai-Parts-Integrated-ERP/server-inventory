@@ -4,7 +4,7 @@ import com.allright.serverinventory.item.client.ItemClient;
 import com.allright.serverinventory.item.client.ItemInfo;
 import com.allright.serverinventory.stock.domain.MovementType;
 import com.allright.serverinventory.stock.domain.Stock;
-import com.allright.serverinventory.stock.dto.StockSummaryResponse;
+import com.allright.serverinventory.stock.dto.response.StockSummaryResponse;
 import com.allright.serverinventory.stock.repository.StockMovementRepository;
 import com.allright.serverinventory.stock.repository.StockRepository;
 import com.allright.serverinventory.stock.service.StockQueryService;

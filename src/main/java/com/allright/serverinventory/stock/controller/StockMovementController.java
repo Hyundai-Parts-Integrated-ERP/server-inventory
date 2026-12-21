@@ -8,7 +8,7 @@ import com.allright.serverinventory.global.response.PageResponse;
 import com.allright.serverinventory.stock.controller.docs.StockMovementControllerDocs;
 import com.allright.serverinventory.stock.domain.MovementType;
 import com.allright.serverinventory.stock.dto.StockMovementExportFile;
-import com.allright.serverinventory.stock.dto.StockMovementResponse;
+import com.allright.serverinventory.stock.dto.response.StockMovementResponse;
 import com.allright.serverinventory.stock.dto.StockMovementSearchCondition;
 import com.allright.serverinventory.stock.dto.StockMovementSort;
 import com.allright.serverinventory.stock.service.StockMovementQueryService;

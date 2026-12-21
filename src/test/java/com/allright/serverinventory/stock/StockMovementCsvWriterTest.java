@@ -5,7 +5,7 @@ import java.util.List;
 import java.time.ZoneId;
 import java.time.OffsetDateTime;
 import com.allright.serverinventory.stock.service.StockMovementCsvWriter;
-import com.allright.serverinventory.stock.dto.StockMovementResponse;
+import com.allright.serverinventory.stock.dto.response.StockMovementResponse;
 import com.allright.serverinventory.stock.domain.SourceType;
 import com.allright.serverinventory.stock.domain.MovementType;
 import org.junit.jupiter.api.DisplayName;

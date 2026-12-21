@@ -1,4 +1,4 @@
-package com.allright.serverinventory.stock.dto;
+package com.allright.serverinventory.stock.dto.response;
 
 import com.allright.serverinventory.item.client.ItemInfo;
 import com.allright.serverinventory.stock.domain.Stock;

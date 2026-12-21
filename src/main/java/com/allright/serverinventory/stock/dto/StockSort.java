@@ -1,5 +1,6 @@
 package com.allright.serverinventory.stock.dto;
 
+import com.allright.serverinventory.stock.dto.response.StockResponse;
 import com.allright.serverinventory.global.exception.BusinessException;
 import com.allright.serverinventory.global.exception.CommonErrorCode;
 import com.allright.serverinventory.global.exception.ErrorResponse;

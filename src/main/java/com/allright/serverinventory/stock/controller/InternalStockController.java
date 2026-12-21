@@ -1,7 +1,13 @@
 package com.allright.serverinventory.stock.controller;
 
 import com.allright.serverinventory.stock.controller.docs.InternalStockControllerDocs;
-import com.allright.serverinventory.stock.dto.*;
+import com.allright.serverinventory.stock.dto.request.StockAvailabilityRequest;
+import com.allright.serverinventory.stock.dto.request.StockCommandRequest;
+import com.allright.serverinventory.stock.dto.response.DailyStockMovementResponse;
+import com.allright.serverinventory.stock.dto.response.StockAvailabilityResponse;
+import com.allright.serverinventory.stock.dto.response.StockCommandResponse;
+import com.allright.serverinventory.stock.dto.response.StockReservationResponse;
+import com.allright.serverinventory.stock.dto.response.StockSummaryResponse;
 import com.allright.serverinventory.stock.service.StockCommandService;
 import com.allright.serverinventory.stock.service.StockMovementQueryService;
 import com.allright.serverinventory.stock.service.StockQueryService;

@@ -2,10 +2,10 @@ package com.allright.serverinventory.warehouse.controller.docs;
 
 import com.allright.serverinventory.global.exception.ErrorResponse;
 import com.allright.serverinventory.warehouse.domain.WarehouseType;
-import com.allright.serverinventory.warehouse.dto.WarehouseActiveRequest;
-import com.allright.serverinventory.warehouse.dto.WarehouseCreateRequest;
-import com.allright.serverinventory.warehouse.dto.WarehouseResponse;
-import com.allright.serverinventory.warehouse.dto.WarehouseUpdateRequest;
+import com.allright.serverinventory.warehouse.dto.request.WarehouseActiveRequest;
+import com.allright.serverinventory.warehouse.dto.request.WarehouseCreateRequest;
+import com.allright.serverinventory.warehouse.dto.response.WarehouseResponse;
+import com.allright.serverinventory.warehouse.dto.request.WarehouseUpdateRequest;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.ArraySchema;

@@ -1,4 +1,4 @@
-package com.allright.serverinventory.warehouse.dto;
+package com.allright.serverinventory.warehouse.dto.request;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonIgnore;

@@ -1,13 +1,13 @@
 package com.allright.serverinventory.stock.controller.docs;
 
 import com.allright.serverinventory.global.exception.ErrorResponse;
-import com.allright.serverinventory.stock.dto.DailyStockMovementResponse;
-import com.allright.serverinventory.stock.dto.StockAvailabilityRequest;
-import com.allright.serverinventory.stock.dto.StockAvailabilityResponse;
-import com.allright.serverinventory.stock.dto.StockCommandRequest;
-import com.allright.serverinventory.stock.dto.StockCommandResponse;
-import com.allright.serverinventory.stock.dto.StockReservationResponse;
-import com.allright.serverinventory.stock.dto.StockSummaryResponse;
+import com.allright.serverinventory.stock.dto.response.DailyStockMovementResponse;
+import com.allright.serverinventory.stock.dto.request.StockAvailabilityRequest;
+import com.allright.serverinventory.stock.dto.response.StockAvailabilityResponse;
+import com.allright.serverinventory.stock.dto.request.StockCommandRequest;
+import com.allright.serverinventory.stock.dto.response.StockCommandResponse;
+import com.allright.serverinventory.stock.dto.response.StockReservationResponse;
+import com.allright.serverinventory.stock.dto.response.StockSummaryResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;

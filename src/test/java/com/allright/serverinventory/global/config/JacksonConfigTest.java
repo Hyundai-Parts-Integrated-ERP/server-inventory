@@ -1,6 +1,6 @@
 package com.allright.serverinventory.global.config;
 
-import com.allright.serverinventory.stock.dto.StockAvailabilityRequest;
+import com.allright.serverinventory.stock.dto.request.StockAvailabilityRequest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
