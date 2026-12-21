@@ -2,7 +2,7 @@ package com.allright.serverinventory.stock;
 
 import com.allright.serverinventory.stock.domain.SourceType;
 import com.allright.serverinventory.stock.domain.Stock;
-import com.allright.serverinventory.stock.dto.StockCommandRequest;
+import com.allright.serverinventory.stock.dto.request.StockCommandRequest;
 import com.allright.serverinventory.stock.repository.StockRepository;
 import com.allright.serverinventory.warehouse.domain.Warehouse;
 import com.allright.serverinventory.warehouse.domain.WarehouseType;

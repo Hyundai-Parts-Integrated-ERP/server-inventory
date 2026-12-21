@@ -2,8 +2,8 @@ package com.allright.serverinventory.stock;
 
 import com.allright.serverinventory.global.auth.Tenancy;
 import com.allright.serverinventory.stock.domain.SourceType;
-import com.allright.serverinventory.stock.dto.StockCommandRequest;
-import com.allright.serverinventory.stock.dto.StockItemDetailResponse;
+import com.allright.serverinventory.stock.dto.request.StockCommandRequest;
+import com.allright.serverinventory.stock.dto.response.StockItemDetailResponse;
 import com.allright.serverinventory.stock.repository.StockMovementRepository;
 import com.allright.serverinventory.stock.service.StockCommandService;
 import com.allright.serverinventory.stock.service.StockQueryService;

@@ -1,6 +1,6 @@
 package com.allright.serverinventory.stock.service;
 
-import com.allright.serverinventory.stock.dto.StockMovementResponse;
+import com.allright.serverinventory.stock.dto.response.StockMovementResponse;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 

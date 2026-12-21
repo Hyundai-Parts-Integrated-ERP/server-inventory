@@ -1,6 +1,6 @@
 package com.allright.serverinventory.stock;
 
-import com.allright.serverinventory.stock.dto.StockThresholdRequest;
+import com.allright.serverinventory.stock.dto.request.StockThresholdRequest;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;

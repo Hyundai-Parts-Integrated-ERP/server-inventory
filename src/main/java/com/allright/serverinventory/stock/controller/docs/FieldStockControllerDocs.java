@@ -1,9 +1,9 @@
 package com.allright.serverinventory.stock.controller.docs;
 
 import com.allright.serverinventory.global.exception.ErrorResponse;
-import com.allright.serverinventory.stock.dto.FieldInboundRequest;
-import com.allright.serverinventory.stock.dto.FieldOutboundRequest;
-import com.allright.serverinventory.stock.dto.FieldStockResponse;
+import com.allright.serverinventory.stock.dto.request.FieldInboundRequest;
+import com.allright.serverinventory.stock.dto.request.FieldOutboundRequest;
+import com.allright.serverinventory.stock.dto.response.FieldStockResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
