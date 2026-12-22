@@ -7,18 +7,21 @@ import com.allright.serverinventory.warehouse.domain.Warehouse;
 import com.allright.serverinventory.warehouse.domain.WarehouseType;
 import com.allright.serverinventory.warehouse.dto.request.WarehouseActiveRequest;
 import com.allright.serverinventory.warehouse.dto.request.WarehouseCreateRequest;
-import com.allright.serverinventory.warehouse.dto.response.WarehouseResponse;
 import com.allright.serverinventory.warehouse.dto.request.WarehouseUpdateRequest;
+import com.allright.serverinventory.warehouse.dto.response.WarehouseResponse;
 import com.allright.serverinventory.warehouse.repository.WarehouseRepository;
 import lombok.RequiredArgsConstructor;
+import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Locale;
 
 import static com.allright.serverinventory.stock.exception.StockErrorCode.WAREHOUSE_NOT_FOUND;
 import static com.allright.serverinventory.warehouse.exception.WarehouseErrorCode.DUPLICATE_WAREHOUSE_CODE;
+import static com.allright.serverinventory.warehouse.exception.WarehouseErrorCode.DUPLICATE_WAREHOUSE_NAME;
 import static com.allright.serverinventory.warehouse.exception.WarehouseErrorCode.LAST_HQ_WAREHOUSE;
 
 @Service
@@ -29,25 +32,21 @@ public class WarehouseCommandService {
     private final WarehouseRepository warehouseRepository;
 
     public WarehouseResponse create(WarehouseCreateRequest request) {
-        if (warehouseRepository.existsByCode(request.code())) {
+        String code = request.code().toUpperCase(Locale.ROOT);
+        if (warehouseRepository.existsByCodeIgnoreCase(code)) {
             throw new BusinessException(DUPLICATE_WAREHOUSE_CODE);
         }
         validateSupplyWarehouse(request.type(), request.supplyWarehouseCode());
 
         Warehouse warehouse = Warehouse.of(
-                request.code(),
+                code,
                 request.name(),
                 request.type(),
                 request.address(),
                 request.supplyWarehouseCode(),
                 true
         );
-        try {
-            // 동시 등록으로 existsByCode를 통과해도 유니크 제약에서 거름
-            return WarehouseResponse.from(warehouseRepository.saveAndFlush(warehouse));
-        } catch (DataIntegrityViolationException e) {
-            throw new BusinessException(DUPLICATE_WAREHOUSE_CODE, e);
-        }
+        return save(warehouse);
     }
 
     public WarehouseResponse update(String code, WarehouseUpdateRequest request) {
@@ -57,7 +56,7 @@ public class WarehouseCommandService {
         // 주소가 생략되면 기존 값을 유지하고, null이 명시되면 비운다
         String address = request.isAddressProvided() ? request.getAddress() : warehouse.getAddress();
         warehouse.updateInfo(request.getName(), address);
-        return WarehouseResponse.from(warehouseRepository.saveAndFlush(warehouse));
+        return save(warehouse);
     }
 
     public WarehouseResponse changeActive(String code, WarehouseActiveRequest request) {
@@ -74,6 +73,22 @@ public class WarehouseCommandService {
         }
         warehouse.changeActive(active);
         return WarehouseResponse.from(warehouseRepository.saveAndFlush(warehouse));
+    }
+
+    private WarehouseResponse save(Warehouse warehouse) {
+        try {
+            return WarehouseResponse.from(warehouseRepository.saveAndFlush(warehouse));
+        } catch (DataIntegrityViolationException e) {
+            if (e.getCause() instanceof ConstraintViolationException violation) {
+                if ("uk_warehouses_code".equals(violation.getConstraintName())) {
+                    throw new BusinessException(DUPLICATE_WAREHOUSE_CODE, e);
+                }
+                if ("uk_warehouses_name".equals(violation.getConstraintName())) {
+                    throw new BusinessException(DUPLICATE_WAREHOUSE_NAME, e);
+                }
+            }
+            throw e;
+        }
     }
 
     private void validateSupplyWarehouse(WarehouseType type, String supplyWarehouseCode) {

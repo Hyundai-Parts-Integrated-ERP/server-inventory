@@ -9,6 +9,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.MediaType;
@@ -90,6 +92,50 @@ class WarehouseAuthorizationTest {
         verify(warehouseCommandService).create(any());
         verify(warehouseCommandService).update(any(), any());
         verify(warehouseCommandService).changeActive(any(), any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"WAREHOUSE-01", "WH-BR-01", "WH-HQ-0001", "WH-HQ-１２３"})
+    void create_rejectsInvalidCode(String code) throws Exception {
+        mockMvc.perform(post(BASE).header(AuthHeaders.ROLE, "HQ_MANAGER")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"code":"%s","name":"창고","type":"HQ"}
+                                """.formatted(code)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("code"));
+        verifyNoInteractions(warehouseCommandService);
+    }
+
+    @Test
+    void create_acceptsLowercaseCode() throws Exception {
+        mockMvc.perform(post(BASE).header(AuthHeaders.ROLE, "HQ_MANAGER")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"code":"wh-hq-099","name":"창고","type":"HQ"}
+                                """))
+                .andExpect(status().isCreated());
+        verify(warehouseCommandService).create(any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"ㄱㄴㄷ", "ㅏㅗㅜ", "ㄱ ㅏ", "가"})
+    void createAndUpdate_rejectJamoOnlyName(String name) throws Exception {
+        mockMvc.perform(post(BASE).header(AuthHeaders.ROLE, "HQ_MANAGER")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"code":"WH-HQ-099","name":"%s","type":"HQ"}
+                                """.formatted(name)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("name"));
+        mockMvc.perform(patch(BASE + "/WH-HQ-001").header(AuthHeaders.ROLE, "HQ_MANAGER")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"%s","version":0}
+                                """.formatted(name)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("name"));
+        verifyNoInteractions(warehouseCommandService);
     }
 
     @Test
