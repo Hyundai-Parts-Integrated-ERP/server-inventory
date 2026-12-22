@@ -91,7 +91,8 @@ public interface WarehouseControllerDocs {
     @Operation(summary = "창고 등록",
             description = """
             새 창고를 활성 상태로 등록함
-            - `code`는 영문, 숫자, 하이픈만 가능하며 중복 불가
+            - `code`는 `WH-HQ-001` 또는 `WH-BR-001` 형식이며 대문자로 저장되고 중복 불가
+            - `name`은 중복 및 한글 자음과 모음만으로 구성된 이름 불가
             - `type`이 BRANCH이면 `supplyWarehouseCode`(존재하는 HQ 창고)가 필수임
             - `type`이 HQ이면 `supplyWarehouseCode`는 null이어야 함
             - ADMIN, HQ_MANAGER만 가능함
@@ -148,7 +149,7 @@ public interface WarehouseControllerDocs {
                                                 "message": "입력값을 확인해 주세요.",
                                                 "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47",
                                                 "errors": [
-                                                    { "field": "code", "reason": "영어, 숫자, 하이픈만 사용할 수 있습니다." }
+                                                    { "field": "code", "reason": "창고 코드는 WH-HQ-001 또는 WH-BR-001 형식으로 입력해야 합니다." }
                                                 ]
                                             }
                                             """),
@@ -166,17 +167,29 @@ public interface WarehouseControllerDocs {
 
             @ApiResponse(
                     responseCode = "409",
-                    description = "- `DUPLICATE_WAREHOUSE_CODE`: 이미 사용 중인 창고 코드인 경우",
+                    description = """
+                            - `DUPLICATE_WAREHOUSE_CODE`: 이미 사용 중인 창고 코드인 경우
+                            - `DUPLICATE_WAREHOUSE_NAME`: 이미 사용 중인 창고 이름인 경우
+                            """,
                     content = @Content(
                             mediaType = JSON,
                             schema = @Schema(implementation = ErrorResponse.class),
-                            examples = @ExampleObject(name = "DUPLICATE_WAREHOUSE_CODE", value = """
-                                    {
-                                        "code": "DUPLICATE_WAREHOUSE_CODE",
-                                        "message": "이미 사용 중인 창고 코드입니다.",
-                                        "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47"
-                                    }
-                                    """)))
+                            examples = {
+                                    @ExampleObject(name = "DUPLICATE_WAREHOUSE_CODE", value = """
+                                            {
+                                                "code": "DUPLICATE_WAREHOUSE_CODE",
+                                                "message": "이미 사용 중인 창고 코드입니다.",
+                                                "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47"
+                                            }
+                                            """),
+                                    @ExampleObject(name = "DUPLICATE_WAREHOUSE_NAME", value = """
+                                            {
+                                                "code": "DUPLICATE_WAREHOUSE_NAME",
+                                                "message": "이미 사용 중인 창고 이름입니다.",
+                                                "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47"
+                                            }
+                                            """)
+                            }))
     })
     WarehouseResponse createWarehouse(
             @Parameter(description = "사용자 역할. Gateway가 전달함", example = "HQ_MANAGER") String role,
@@ -186,6 +199,7 @@ public interface WarehouseControllerDocs {
             description = """
             창고의 이름과 주소를 수정함
             - `code`, `type`은 등록 후 변경 불가이며 요청에 보내도 무시됨
+            - `name`은 다른 창고와 같은 이름 및 한글 자음과 모음만으로 구성된 이름 불가
             - `address`를 생략하면 기존 주소를 유지하고, null을 명시하면 주소를 비움
             - 조회 시점의 `version`을 보내야 하며, 그 사이 다른 사용자가 수정했다면 409를 반환함
             - 값이 바뀌면 `version`이 1 증가하므로 다음 요청에는 응답의 `version`을 써야 함
@@ -229,7 +243,7 @@ public interface WarehouseControllerDocs {
 
             @ApiResponse(
                     responseCode = "400",
-                    description = "- `VALIDATION_ERROR`: `name` 또는 `version`이 없거나 길이를 넘은 경우",
+                    description = "- `VALIDATION_ERROR`: 필수 값이 없거나 형식, 길이가 맞지 않는 경우",
                     content = @Content(
                             mediaType = JSON,
                             schema = @Schema(implementation = ErrorResponse.class),
@@ -260,17 +274,29 @@ public interface WarehouseControllerDocs {
 
             @ApiResponse(
                     responseCode = "409",
-                    description = "- `CONCURRENT_MODIFICATION`: `version`이 서버 값과 다른 경우. 다시 조회한 뒤 재시도해야 함",
+                    description = """
+                            - `CONCURRENT_MODIFICATION`: `version`이 서버 값과 다른 경우. 다시 조회한 뒤 재시도해야 함
+                            - `DUPLICATE_WAREHOUSE_NAME`: 다른 창고가 이미 사용 중인 이름인 경우
+                            """,
                     content = @Content(
                             mediaType = JSON,
                             schema = @Schema(implementation = ErrorResponse.class),
-                            examples = @ExampleObject(name = "CONCURRENT_MODIFICATION", value = """
-                                    {
-                                        "code": "CONCURRENT_MODIFICATION",
-                                        "message": "다른 요청이 처리 중입니다. 잠시 후 다시 시도해 주세요.",
-                                        "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47"
-                                    }
-                                    """)))
+                            examples = {
+                                    @ExampleObject(name = "CONCURRENT_MODIFICATION", value = """
+                                            {
+                                                "code": "CONCURRENT_MODIFICATION",
+                                                "message": "다른 요청이 처리 중입니다. 잠시 후 다시 시도해 주세요.",
+                                                "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47"
+                                            }
+                                            """),
+                                    @ExampleObject(name = "DUPLICATE_WAREHOUSE_NAME", value = """
+                                            {
+                                                "code": "DUPLICATE_WAREHOUSE_NAME",
+                                                "message": "이미 사용 중인 창고 이름입니다.",
+                                                "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47"
+                                            }
+                                            """)
+                            }))
     })
     WarehouseResponse updateWarehouse(
             @Parameter(description = "사용자 역할. Gateway가 전달함", example = "HQ_MANAGER") String role,
