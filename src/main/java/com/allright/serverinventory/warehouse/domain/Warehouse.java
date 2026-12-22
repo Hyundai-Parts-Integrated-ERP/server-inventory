@@ -5,7 +5,10 @@ import jakarta.persistence.*;
 import lombok.*;
 
 @Entity
-@Table(name = "warehouses")
+@Table(name = "warehouses", uniqueConstraints = {
+        @UniqueConstraint(name = "uk_warehouses_code", columnNames = "code"),
+        @UniqueConstraint(name = "uk_warehouses_name", columnNames = "name")
+})
 @Getter
 @Builder
 @AllArgsConstructor
@@ -16,7 +19,7 @@ public class Warehouse {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false, unique = true, length = 30)
+    @Column(nullable = false, length = 30)
     private String code;
 
     @Column(nullable = false, length = 50)

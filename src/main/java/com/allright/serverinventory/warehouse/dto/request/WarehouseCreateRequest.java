@@ -9,17 +9,20 @@ import jakarta.validation.constraints.Size;
 
 @Schema(description = "창고 등록 요청")
 public record WarehouseCreateRequest(
-        @Schema(description = "창고 코드. 영문, 숫자, 하이픈만 가능하고 중복 불가. 등록 후 변경 불가",
-                example = "WH-BR-099", maxLength = 30, requiredMode = Schema.RequiredMode.REQUIRED)
+        @Schema(description = "창고 코드. WH-HQ-001 또는 WH-BR-001 형식이며 대문자로 저장됨. 중복 및 변경 불가",
+                example = "WH-BR-001", maxLength = 9, requiredMode = Schema.RequiredMode.REQUIRED)
         @NotBlank
-        @Size(max = 30)
-        @Pattern(regexp = "^[A-Za-z0-9-]+$", message = "영어, 숫자, 하이픈만 사용할 수 있습니다.")
+        @Size(max = 9)
+        @Pattern(regexp = "WH-(?:HQ|BR)-[0-9]{3}", flags = Pattern.Flag.CASE_INSENSITIVE,
+                message = "창고 코드는 WH-HQ-001 또는 WH-BR-001 형식으로 입력해야 합니다.")
         String code,
 
-        @Schema(description = "창고 이름", example = "서울 강남지점", maxLength = 50,
+        @Schema(description = "창고 이름. 중복 및 한글 자음과 모음만으로 구성된 이름 불가",
+                example = "서울 강남지점", maxLength = 50,
                 requiredMode = Schema.RequiredMode.REQUIRED)
         @NotBlank
         @Size(max = 50)
+        @Pattern(regexp = WarehouseNameValidation.PATTERN, message = WarehouseNameValidation.MESSAGE)
         String name,
 
         @Schema(description = "창고 유형. HQ는 본사 창고, BRANCH는 지점. 등록 후 변경 불가",

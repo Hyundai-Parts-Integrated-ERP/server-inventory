@@ -6,6 +6,7 @@ import com.fasterxml.jackson.annotation.JsonSetter;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -18,10 +19,12 @@ import lombok.Setter;
 @Schema(description = "창고 수정 요청. 이름과 주소만 수정 가능하며 `code`, `type`은 변경되지 않음")
 public class WarehouseUpdateRequest {
 
-    @Schema(description = "창고 이름", example = "서울 강남 본점", maxLength = 50,
+    @Schema(description = "창고 이름. 다른 창고와 같은 이름 및 한글 자음과 모음만으로 구성된 이름 불가",
+            example = "서울 강남 본점", maxLength = 50,
             requiredMode = Schema.RequiredMode.REQUIRED)
     @NotBlank
     @Size(max = 50)
+    @Pattern(regexp = WarehouseNameValidation.PATTERN, message = WarehouseNameValidation.MESSAGE)
     private String name;
 
     @Schema(description = "주소. 생략하면 기존 주소를 유지하고, null을 명시하면 주소를 비움",
