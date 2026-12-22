@@ -93,7 +93,7 @@ class FieldOutboundTest {
     // 현장 출고는 지점 창고만 허용하므로 BRANCH 타입으로 만듦
     private String newBranchWarehouse(boolean active) {
         String code = "WH-T-" + UUID.randomUUID().toString().substring(0, 8);
-        warehouseRepository.save(Warehouse.of(code, "테스트지점", WarehouseType.BRANCH, "테스트 주소", null, active));
+        warehouseRepository.save(Warehouse.of(code, "테스트지점 " + code, WarehouseType.BRANCH, "테스트 주소", null, active));
         warehouses.add(code);
         return code;
     }

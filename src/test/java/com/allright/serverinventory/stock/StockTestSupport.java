@@ -26,7 +26,7 @@ public final class StockTestSupport {
 
     public static Warehouse newWarehouse(WarehouseRepository repository, boolean active) {
         String code = "WH-T-" + UUID.randomUUID().toString().substring(0, 8);
-        return repository.save(Warehouse.of(code, "테스트창고", WarehouseType.HQ, "테스트 주소", null, active));
+        return repository.save(Warehouse.of(code, "테스트창고 " + code, WarehouseType.HQ, "테스트 주소", null, active));
     }
 
     public static Stock newStock(StockRepository repository, String sku, String warehouseCode,

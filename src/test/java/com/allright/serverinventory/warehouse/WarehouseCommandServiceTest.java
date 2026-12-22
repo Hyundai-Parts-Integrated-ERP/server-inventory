@@ -14,6 +14,7 @@ import com.allright.serverinventory.warehouse.dto.request.WarehouseUpdateRequest
 import com.allright.serverinventory.warehouse.exception.WarehouseErrorCode;
 import com.allright.serverinventory.warehouse.repository.WarehouseRepository;
 import com.allright.serverinventory.warehouse.service.WarehouseCommandService;
+import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -24,6 +25,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.sql.SQLException;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -59,6 +61,12 @@ class WarehouseCommandServiceTest {
                 .thenAnswer(invocation -> invocation.getArgument(0));
     }
 
+    private void stubUniqueConstraintViolation(String constraintName) {
+        var violation = new ConstraintViolationException("unique", new SQLException(), constraintName);
+        when(warehouseRepository.saveAndFlush(any(Warehouse.class)))
+                .thenThrow(new DataIntegrityViolationException("unique", violation));
+    }
+
     private void assertError(Throwable thrown, ErrorCode expected) {
         assertThat(thrown).isInstanceOfSatisfying(BusinessException.class,
                 e -> assertThat(e.getErrorCode()).isEqualTo(expected));
@@ -75,11 +83,11 @@ class WarehouseCommandServiceTest {
     // ---------- 등록 ----------
 
     @Test
-    @DisplayName("등록: 본사 창고를 활성 상태로 등록한다")
+    @DisplayName("등록: 소문자 코드로 요청해도 대문자 코드로 활성 본사 창고를 등록한다")
     void create_hq() {
         stubSaveAndFlush();
         WarehouseCreateRequest request =
-                new WarehouseCreateRequest("WH-HQ-009", "신규 창고", WarehouseType.HQ, "서울", null);
+                new WarehouseCreateRequest("wh-hq-009", "신규 창고", WarehouseType.HQ, "서울", null);
 
         WarehouseResponse result = service.create(request);
 
@@ -107,9 +115,9 @@ class WarehouseCommandServiceTest {
     @Test
     @DisplayName("등록: 코드가 이미 있으면 DUPLICATE_WAREHOUSE_CODE이고 저장하지 않는다")
     void create_duplicateCode() {
-        when(warehouseRepository.existsByCode("WH-HQ-001")).thenReturn(true);
+        when(warehouseRepository.existsByCodeIgnoreCase("WH-HQ-001")).thenReturn(true);
         WarehouseCreateRequest request =
-                new WarehouseCreateRequest("WH-HQ-001", "중복", WarehouseType.HQ, null, null);
+                new WarehouseCreateRequest("wh-hq-001", "중복", WarehouseType.HQ, null, null);
 
         assertThatThrownBy(() -> service.create(request))
                 .satisfies(e -> assertError(e, WarehouseErrorCode.DUPLICATE_WAREHOUSE_CODE));
@@ -119,13 +127,23 @@ class WarehouseCommandServiceTest {
     @Test
     @DisplayName("등록: 동시 등록으로 유니크 제약에 걸려도 DUPLICATE_WAREHOUSE_CODE로 변환한다")
     void create_uniqueConstraintViolation() {
-        when(warehouseRepository.saveAndFlush(any(Warehouse.class)))
-                .thenThrow(new DataIntegrityViolationException("unique"));
+        stubUniqueConstraintViolation("uk_warehouses_code");
         WarehouseCreateRequest request =
                 new WarehouseCreateRequest("WH-HQ-009", "신규", WarehouseType.HQ, null, null);
 
         assertThatThrownBy(() -> service.create(request))
                 .satisfies(e -> assertError(e, WarehouseErrorCode.DUPLICATE_WAREHOUSE_CODE));
+    }
+
+    @Test
+    @DisplayName("등록: 중복 이름은 DUPLICATE_WAREHOUSE_NAME으로 반환한다")
+    void create_duplicateName() {
+        stubUniqueConstraintViolation("uk_warehouses_name");
+        WarehouseCreateRequest request =
+                new WarehouseCreateRequest("WH-HQ-009", "서울 창고", WarehouseType.HQ, null, null);
+
+        assertThatThrownBy(() -> service.create(request))
+                .satisfies(e -> assertError(e, WarehouseErrorCode.DUPLICATE_WAREHOUSE_NAME));
     }
 
     @Test
@@ -168,6 +186,17 @@ class WarehouseCommandServiceTest {
     }
 
     // ---------- 수정 ----------
+
+    @Test
+    @DisplayName("수정: 다른 창고의 이름으로 바꾸면 DUPLICATE_WAREHOUSE_NAME으로 반환한다")
+    void update_duplicateName() {
+        when(warehouseRepository.findByCode("WH-BR-001")).thenReturn(Optional.of(branch));
+        stubUniqueConstraintViolation("uk_warehouses_name");
+        var request = WarehouseUpdateRequest.withoutAddress("서울 창고", 3L);
+
+        assertThatThrownBy(() -> service.update("WH-BR-001", request))
+                .satisfies(e -> assertError(e, WarehouseErrorCode.DUPLICATE_WAREHOUSE_NAME));
+    }
 
     @Test
     @DisplayName("수정: 이름과 주소만 바뀌고 code·type은 유지된다")
